@@ -1,0 +1,31 @@
+name: HeadGoal
+options:
+  bundleIdPrefix: com.ryankaya
+  deploymentTarget:
+    iOS: "16.2"
+  xcodeVersion: "15.0"
+targets:
+  HeadGoal:
+    type: application
+    platform: iOS
+    sources:
+      - HeadGoal
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ryankaya.headgoal
+        SWIFT_VERSION: 5.9
+        TARGETED_DEVICE_FAMILY: "1,2"
+        DEVELOPMENT_TEAM: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: HeadGoal/Info.plist
+      properties:
+        CFBundleDisplayName: Head Goal
+        NSMotionUsageDescription: Head Goal reads your headphones' head-tracking sensors so you can aim and head the ball with your head.
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    entitlements:
+      path: HeadGoal/HeadGoal.entitlements
+      properties: {}
