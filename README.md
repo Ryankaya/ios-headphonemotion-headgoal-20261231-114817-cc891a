@@ -1,29 +1,35 @@
 # Head Goal
 
-A header-into-goal game controlled entirely by your head, using AirPods motion sensors (`CMHeadphoneMotionManager`).
+A football header game you play with your head. AirPods motion sensors (`CMHeadphoneMotionManager`) turn real head movement into aiming and heading.
 
 ## How to play
-Crosses fly in from the sides toward the green ring. **Turn your head** to move the aim marker along the goal line, then **nod** while the ball is inside the ring (the ring turns solid green) to head it at the goal.
-- Corner shots (near a post) score 2, other goals 1.
-- A save, a wide shot, a late ball: each costs a life. Three lives.
-- Turning right aims right. If it feels reversed on your device, use *Invert aiming* on the menu.
-- Position at kick-off (and after resuming) is calibrated as "straight at the goal".
+- **Turn your head** to aim. The marker in the goal is green when the shot is open, red when it is covered or wide.
+- **Nod** when the closing ring meets the inner ring. Perfect timing gives the keeper less time to dive and clears defenders.
+- A save, block, wide shot or missed ball costs one of three lives. Goals in a row multiply the score up to ×4.
+
+The interactive tutorial teaches each movement and waits until you have done it. It also detects whether left and right are reversed on your device.
+
+## Modes
+- **The Cup**: eight rounds, each adding one rule (patrolling keeper, gold stars, defenders, wind, a long-diving keeper). Lives kept become stars.
+- **Survival**: endless crosses that get faster and harder.
 
 ## Architecture (MVVM)
-- `Models/` – `GameConfig`, `GameSnapshot`, `Outcome`, `HeadPose`, `HeadGesture`
-- `Services/` – `GameEngine` (pure rules, deterministic, no UI or sensors), `HeadMotionService` (Core Motion behind a protocol), `GestureDetector` (nod recognition), `DisplayLinkDriver` (`CADisplayLink` frame loop)
-- `ViewModels/` – `MotionViewModel` (sensor stream, calibration, diagnostics), `GameViewModel` (head yaw → aim, nod → header, screen flow, pause on background or lost headphones)
-- `Views/` – SwiftUI `Canvas` renderer and overlays
+- `Models/`: rounds, rules, results and saved progress
+- `Services/`: `GameEngine` (pure rules), `HeaderDetector` (recognises a nod as it starts), `TutorialCoach`, `HeadMotionService` (Core Motion behind a protocol), `SoundService` (synthesised effects and timing count-in)
+- `ViewModels/`: `MotionViewModel` (connection, reconnects, calibration), `GameViewModel` (screen flow, head input to game)
+- `Views/`: SwiftUI `Canvas` stadium and action layers, HUD, tutorial and menus
 
 ## Requirements
-Physical iPhone + AirPods Pro / Max / 3rd gen or newer, set as the active audio output. Motion data isn't available in the Simulator. Allow Motion & Fitness access when asked.
+An iPhone on iOS 16.2+ and AirPods with head tracking (AirPods Pro, AirPods Max, or AirPods 3 or later). The AirPods must be connected to the iPhone, not to a Mac or iPad; the app tells you when they aren't. Head motion isn't available in the Simulator.
 
 ## Build
+Set your signing team in Xcode after generating.
 ```bash
 xcodegen generate && open HeadGoal.xcodeproj
 ```
 
 ## Apple documentation
 - [CMHeadphoneMotionManager](https://developer.apple.com/documentation/coremotion/cmheadphonemotionmanager)
-- [CADisplayLink](https://developer.apple.com/documentation/quartzcore/cadisplaylink)
 - [Canvas](https://developer.apple.com/documentation/swiftui/canvas)
+- [AVAudioEngine](https://developer.apple.com/documentation/avfaudio/avaudioengine)
+- [CADisplayLink](https://developer.apple.com/documentation/quartzcore/cadisplaylink)

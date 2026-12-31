@@ -9,9 +9,8 @@ struct HeadPose: Equatable {
 
     static let zero = HeadPose(pitch: 0, roll: 0, yaw: 0, time: 0)
 
-    var pitchDegrees: Double { pitch * 180 / .pi }
-    var rollDegrees: Double { roll * 180 / .pi }
-    var yawDegrees: Double { yaw * 180 / .pi }
+    /// Wraps an angle to -π...π.
+    static func wrap(_ angle: Double) -> Double { atan2(sin(angle), cos(angle)) }
 }
 
 enum ConnectionState: Equatable {

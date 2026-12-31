@@ -6,6 +6,7 @@ import Foundation
 protocol HeadMotionProviding: AnyObject {
     var authorizationDenied: Bool { get }
     var isAuthorized: Bool { get }
+    var isSupported: Bool { get }
     var isAvailable: Bool { get }
     var authorizationDescription: String { get }
     var audioOutputName: String { get }
@@ -27,6 +28,15 @@ final class HeadMotionService: NSObject, HeadMotionProviding, CMHeadphoneMotionM
     }
 
     var isAuthorized: Bool { CMHeadphoneMotionManager.authorizationStatus() == .authorized }
+
+    /// The Simulator can't receive headphone motion at all.
+    var isSupported: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return true
+        #endif
+    }
 
     var isAvailable: Bool { manager.isDeviceMotionAvailable }
 

@@ -1,122 +1,181 @@
-import CoreGraphics
 import Foundation
 
-/// Deterministic game rules. No UI, no sensors: it is fed time steps and header events.
+/// Game rules with no UI, sensors or wall clock: fed time steps and headers, returns events.
 final class GameEngine {
-    private(set) var snapshot: GameSnapshot
-    let config: GameConfig
+    private(set) var snapshot = GameSnapshot()
+    private(set) var mode: GameMode = .practice
+    private(set) var round: Round = .practice
 
-    private let randomSide: () -> Bool
-    private var clock = 0.0
+    private let random: () -> Double       // 0..<1
     private var crossTime = 0.0
-    private var shotTime = 0.0
-    private var idleTimer = 0.0
-    private var feedbackTimer = 0.0
-    private var fromLeft = true
-    private var shotFrom = CGPoint.zero
-    private var shotTargetX = 0.5
+    private var idleTime = 0.0
+    private var keeperPhase = 0.0
+    private var defenderPhase = 0.0
+    private var beatIndex = 0
+    private var finished = false
 
-    init(config: GameConfig = GameConfig(), randomSide: @escaping () -> Bool = { Bool.random() }) {
-        self.config = config
-        self.randomSide = randomSide
-        snapshot = GameSnapshot(lives: config.startingLives)
-        snapshot.keeperX = 0.5
+    init(random: @escaping () -> Double = { Double.random(in: 0..<1) }) { self.random = random }
+
+    func start(_ mode: GameMode) {
+        self.mode = mode
+        switch mode {
+        case .practice: round = .practice
+        case .cup(let i): round = Round.cup[i]
+        case .survival: round = .survival(goals: 0)
+        }
+        snapshot = GameSnapshot()
+        snapshot.goalsToWin = round.goalsToWin
+        snapshot.defenders = round.defenders
+        keeperPhase = 0
+        defenderPhase = 0
+        finished = false
+        idleTime = 0.8
     }
 
-    func reset() {
-        snapshot = GameSnapshot(lives: config.startingLives)
-        clock = 0
-        idleTimer = config.launchDelay
-    }
-
-    /// Where the goalkeeper stands at the current clock.
-    var keeperX: Double { 0.5 + config.keeperAmplitude * sin(clock * config.keeperSpeed) }
-
-    @discardableResult
-    func tick(_ dt: TimeInterval) -> Outcome? {
-        guard !snapshot.isOver else { return nil }
-        clock += dt
-        snapshot.keeperX = keeperX
-
+    func tick(_ dt: Double) -> [GameEvent] {
+        guard !finished else { return [] }
         switch snapshot.phase {
         case .idle:
-            idleTimer -= dt
-            if idleTimer <= 0 { launch() }
+            patrol(dt)
+            idleTime -= dt
+            if idleTime <= 0 { launch(); return [.launched] }
         case .crossing:
-            crossTime += dt
-            let p = crossTime / config.crossDuration
-            snapshot.ball = crossPosition(progress: p)
-            snapshot.inWindow = p >= config.windowStart && p <= config.windowEnd
-            if p > config.windowEnd + config.lateGrace {
-                return resolve(.late)
-            }
+            patrol(dt)
+            return advanceCross(dt)
         case .shot:
-            shotTime += dt
-            let q = min(shotTime / config.shotDuration, 1)
-            snapshot.ball = CGPoint(x: shotFrom.x + (shotTargetX - shotFrom.x) * q,
-                                    y: shotFrom.y + (config.goalY - shotFrom.y) * q)
-            if q >= 1 { return resolve(shotOutcome()) }
+            snapshot.shotProgress = min(snapshot.shotProgress + dt / (snapshot.grade == .perfect ? 0.42 : 0.6), 1)
+            if snapshot.shotProgress >= 1 { return [.resolved(resolve(shotKind()))] }
         case .feedback:
-            feedbackTimer -= dt
-            if feedbackTimer <= 0 {
-                snapshot.message = nil
-                snapshot.ballVisible = false
-                if snapshot.lives <= 0 { snapshot.isOver = true }
-                snapshot.phase = .idle
-                idleTimer = 0.4
-            }
+            snapshot.feedbackTime += dt
+            // A ball nobody headed keeps falling past the player.
+            if snapshot.result?.kind == .missed { snapshot.crossProgress += dt / round.crossDuration }
+            if snapshot.feedbackTime >= GameRules.feedbackDuration { return endFeedback() }
         }
-        return nil
+        return []
     }
 
-    /// Player nodded. `aim` in -1...1 (left...right of the goal centre).
     func header(aim: Double) -> HeaderResult {
         guard snapshot.phase == .crossing else { return .noBall }
-        let p = crossTime / config.crossDuration
-        guard p >= config.windowStart else { return .tooEarly }
-        shotFrom = snapshot.ball
-        shotTargetX = 0.5 + min(max(aim, -1.5), 1.5) * config.aimSpan
-        shotTime = 0
+        let error = crossTime - GameRules.sensorLatency - round.crossDuration
+        if !snapshot.isHeld, error < -GameRules.goodWindow { return .tooEarly }
+        let grade: TimingGrade = snapshot.isHeld || abs(error) <= GameRules.perfectWindow ? .perfect : .good
+        snapshot.isHeld = false
+        snapshot.grade = grade
+        snapshot.target = min(max(aim, -GameRules.maxAim), GameRules.maxAim)
+        snapshot.shotProgress = 0
+        let reach = diveReach(grade)
+        snapshot.dive = min(max(snapshot.target - snapshot.keeper, -reach), reach)
         snapshot.phase = .shot
-        snapshot.inWindow = false
-        return .struck
+        return .struck(grade)
     }
 
-    // MARK: Private
+    /// Would a normally timed header at `aim` go in right now?
+    func status(aim: Double) -> AimStatus {
+        if abs(aim) > GameRules.postEdge { return .wide }
+        return isSaved(aim, .good) || isBlocked(aim, .good) ? .covered : .open
+    }
+
+    // MARK: Movement
+
+    private func patrol(_ dt: Double) {
+        keeperPhase += dt * round.keeperSpeed
+        defenderPhase += dt * 0.9
+        // Practice keeper stands aside so the first headers succeed.
+        snapshot.keeper = mode == .practice ? 0.62 : round.keeperRange * sin(keeperPhase)
+        snapshot.defenders = round.defenders.map { $0 + round.defenderDrift * sin(defenderPhase) }
+    }
 
     private func launch() {
-        fromLeft = randomSide()
-        crossTime = 0
-        snapshot.phase = .crossing
-        snapshot.ballVisible = true
-        snapshot.ball = crossPosition(progress: 0)
-    }
-
-    /// Curved cross from a side line to the header point.
-    private func crossPosition(progress p: Double) -> CGPoint {
-        let startX = fromLeft ? -0.05 : 1.05
-        let startY = 0.52
-        let x = startX + (config.headerPoint.x - startX) * p
-        let y = startY + (config.headerPoint.y - startY) * p - 4 * 0.16 * p * (1 - p)
-        return CGPoint(x: x, y: y)
-    }
-
-    private func shotOutcome() -> Outcome {
-        let offset = abs(shotTargetX - 0.5)
-        if offset > config.postHalfWidth { return .wide }
-        if abs(shotTargetX - snapshot.keeperX) < config.keeperHalfWidth + 0.02 { return .saved }
-        return .goal(points: offset > config.cornerBonusDistance ? 2 : 1)
-    }
-
-    private func resolve(_ outcome: Outcome) -> Outcome {
-        switch outcome {
-        case .goal(let points): snapshot.score += points
-        default: snapshot.lives -= 1
+        if mode == .survival {
+            round = .survival(goals: snapshot.goals)
+            snapshot.defenders = round.defenders
         }
-        snapshot.message = outcome.message
+        crossTime = 0
+        beatIndex = 0
+        snapshot.phase = .crossing
+        snapshot.crossProgress = 0
+        snapshot.timeToContact = round.crossDuration
+        snapshot.side = random() < 0.5 ? -1 : 1
+        snapshot.curve = round.curve * (random() * 2 - 1)
+        snapshot.dive = 0
+        snapshot.result = nil
+        let spots = [-0.78, -0.4, 0.4, 0.78]
+        snapshot.bonus = round.hasBonus ? spots[min(Int(random() * 4), 3)] : nil
+    }
+
+    private func advanceCross(_ dt: Double) -> [GameEvent] {
+        if snapshot.isHeld { return [] }
+        crossTime += dt
+        var events: [GameEvent] = []
+        if beatIndex < GameRules.beats.count, crossTime >= round.crossDuration + GameRules.beats[beatIndex] {
+            beatIndex += 1
+            events.append(.beat(isContact: beatIndex == GameRules.beats.count))
+        }
+        // The very first practice ball stops in the ring until the player nods.
+        if mode == .practice, snapshot.goals == 0, crossTime >= round.crossDuration {
+            crossTime = round.crossDuration
+            snapshot.isHeld = true
+        }
+        snapshot.crossProgress = crossTime / round.crossDuration
+        snapshot.timeToContact = round.crossDuration - crossTime
+        if -snapshot.timeToContact > GameRules.goodWindow + GameRules.sensorLatency {
+            events.append(.resolved(resolve(.missed)))
+        }
+        return events
+    }
+
+    // MARK: Outcome
+
+    private func diveReach(_ grade: TimingGrade) -> Double { round.keeperReach * (grade == .perfect ? 0.35 : 1) }
+
+    private func isSaved(_ u: Double, _ grade: TimingGrade) -> Bool {
+        abs(u - snapshot.keeper) < GameRules.keeperHalfWidth + diveReach(grade)
+    }
+
+    private func isBlocked(_ u: Double, _ grade: TimingGrade) -> Bool {
+        grade != .perfect && snapshot.defenders.contains { abs($0 - u) < GameRules.defenderHalfWidth }
+    }
+
+    private func shotKind() -> ShotResult.Kind {
+        let u = snapshot.target
+        if abs(u) > GameRules.postEdge { return .wide }
+        if isBlocked(u, snapshot.grade) { return .blocked }
+        return isSaved(u, snapshot.grade) ? .saved : .goal
+    }
+
+    private func resolve(_ kind: ShotResult.Kind) -> ShotResult {
+        var result = ShotResult(kind: kind)
+        if kind == .goal {
+            var points = 100
+            if snapshot.grade == .perfect { points += 50; result.tags.append("Perfect +50") }
+            if abs(snapshot.target) > GameRules.cornerEdge { points += 50; result.tags.append("Corner +50") }
+            if let b = snapshot.bonus, abs(b - snapshot.target) < GameRules.bonusHalfWidth {
+                points += 100; result.tags.append("Gold star +100")
+            }
+            snapshot.goals += 1
+            snapshot.streak += 1
+            snapshot.bestStreak = max(snapshot.bestStreak, snapshot.streak)
+            if snapshot.multiplier > 1 { result.tags.append("Streak ×\(snapshot.multiplier)") }
+            result.points = points * snapshot.multiplier
+            snapshot.score += result.points
+        } else {
+            snapshot.streak = 0
+            if mode != .practice { snapshot.lives -= 1 }
+        }
+        snapshot.result = result
+        snapshot.feedbackTime = 0
         snapshot.phase = .feedback
-        snapshot.inWindow = false
-        feedbackTimer = config.feedbackDuration
-        return outcome
+        return result
+    }
+
+    private func endFeedback() -> [GameEvent] {
+        snapshot.phase = .idle
+        snapshot.result = nil
+        snapshot.dive = 0
+        snapshot.bonus = nil
+        idleTime = 0.5
+        if let goal = snapshot.goalsToWin, snapshot.goals >= goal { finished = true; return [.finished(won: true)] }
+        if snapshot.lives <= 0 { finished = true; return [.finished(won: false)] }
+        return []
     }
 }

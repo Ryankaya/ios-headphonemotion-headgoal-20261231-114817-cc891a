@@ -4,23 +4,24 @@ import CoreMotion
 import Foundation
 import OSLog
 
-/// Owns the headphone motion stream and publishes poses and recognised gestures to other view models.
+/// Owns the headphone motion stream and publishes poses and nods to other view models.
 @MainActor
 final class MotionViewModel: ObservableObject {
-    @Published private(set) var pose: HeadPose = .zero
+    /// Not @Published: it changes 25 times a second and is read by the game loop.
+    private(set) var pose: HeadPose = .zero
     @Published private(set) var state: ConnectionState = .idle
-    @Published private(set) var lastGesture: GestureEvent?
     @Published private(set) var errorMessage: String?
     @Published private(set) var headphonesConnected = false
-    @Published private(set) var sampleCount = 0
+    private(set) var sampleCount = 0
     /// False when the phone is playing through its speaker, e.g. because the AirPods moved to a Mac.
     @Published private(set) var headphonesAreOutput = false
 
     let poseStream = PassthroughSubject<HeadPose, Never>()
-    let gestureStream = PassthroughSubject<HeadGesture, Never>()
+    /// Sends the calibrated yaw from just before each nod.
+    let nodStream = PassthroughSubject<Double, Never>()
 
     private let service: HeadMotionProviding
-    private var detector = GestureDetector()
+    private var detector = HeaderDetector()
     private var reference: HeadPose = .zero
 
     private let log = Logger(subsystem: "com.ryankaya.headgoal", category: "HeadMotion")
@@ -46,18 +47,17 @@ final class MotionViewModel: ObservableObject {
 
     var isRunning: Bool { state == .streaming || state == .waitingForHeadphones }
 
-    /// Pose relative to the calibrated reference (pitch/roll only; yaw is kept absolute for wrap handling).
+    /// Pose relative to the calibrated "looking straight at the goal" position.
     var relativePose: HeadPose {
-        HeadPose(pitch: pose.pitch - reference.pitch, roll: pose.roll - reference.roll, yaw: pose.yaw - reference.yaw, time: pose.time)
+        HeadPose(pitch: pose.pitch - reference.pitch, roll: pose.roll - reference.roll,
+                 yaw: HeadPose.wrap(pose.yaw - reference.yaw), time: pose.time)
     }
 
     func start() {
         guard !isRunning else { return }
         errorMessage = nil
         if service.authorizationDenied { state = .denied; return }
-        #if targetEnvironment(simulator)
-        state = .unsupported; return
-        #endif
+        guard service.isSupported else { state = .unsupported; return }
         // isDeviceMotionAvailable can be true with no headphones connected, so it says nothing about the
         // connection. Starting updates is what triggers the permission prompt and connection callbacks.
         sampleCount = 0
@@ -142,27 +142,31 @@ final class MotionViewModel: ObservableObject {
         state = .idle
     }
 
-    func toggle() { isRunning ? stop() : start() }
-
+    /// Makes the current head position "straight ahead".
     func calibrate() {
         reference = pose
         detector.reset()
-        FeedbackService.shared.tap()
+    }
+
+    /// Slowly absorbs sensor drift while the player is looking roughly straight ahead.
+    func absorbDrift(_ dt: Double) {
+        let yaw = relativePose.yaw
+        guard abs(yaw) < 0.12 else { return }
+        reference.yaw += yaw * min(1, dt * 0.5)
     }
 
     private func handle(_ raw: HeadPose) {
         guard isRunning else { return }
-        if state != .streaming { log.notice("Streaming") ; state = .streaming }
+        if state != .streaming {
+            log.notice("Streaming")
+            state = .streaming
+            headphonesConnected = true
+            errorMessage = nil
+        }
         lastActivity = Date()
-        errorMessage = nil
-        headphonesConnected = true
         sampleCount += 1
         pose = raw
         poseStream.send(raw)
-        let rel = relativePose
-        if let g = detector.ingest(HeadPose(pitch: rel.pitch, roll: rel.roll, yaw: raw.yaw, time: raw.time)) {
-            lastGesture = GestureEvent(gesture: g, date: Date())
-            gestureStream.send(g)
-        }
+        if let yaw = detector.ingest(raw) { nodStream.send(HeadPose.wrap(yaw - reference.yaw)) }
     }
 }
