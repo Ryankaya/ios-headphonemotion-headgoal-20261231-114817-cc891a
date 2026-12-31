@@ -1,6 +1,8 @@
+import AVFoundation
 import Combine
 import CoreMotion
 import Foundation
+import OSLog
 
 /// Owns the headphone motion stream and publishes poses and recognised gestures to other view models.
 @MainActor
@@ -11,6 +13,8 @@ final class MotionViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var headphonesConnected = false
     @Published private(set) var sampleCount = 0
+    /// False when the phone is playing through its speaker, e.g. because the AirPods moved to a Mac.
+    @Published private(set) var headphonesAreOutput = false
 
     let poseStream = PassthroughSubject<HeadPose, Never>()
     let gestureStream = PassthroughSubject<HeadGesture, Never>()
@@ -19,8 +23,25 @@ final class MotionViewModel: ObservableObject {
     private var detector = GestureDetector()
     private var reference: HeadPose = .zero
 
+    private let log = Logger(subsystem: "com.ryankaya.headgoal", category: "HeadMotion")
+    private var watchdog: Task<Void, Never>?
+    private var routeObserver: AnyCancellable?
+    private var lastActivity = Date()
+    private var startedAuthorized = false
+    /// Silence tolerated while streaming, and while waiting for the first sample.
+    private let stallTimeout: TimeInterval = 2
+    private let retryInterval: TimeInterval = 5
+
     init(service: HeadMotionProviding = HeadMotionService()) {
         self.service = service
+        routeObserver = NotificationCenter.default
+            .publisher(for: AVAudioSession.routeChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.headphonesAreOutput = self.service.isBluetoothOutput
+                self.reconnectIfNeeded(reason: "audio route changed")
+            }
     }
 
     var isRunning: Bool { state == .streaming || state == .waitingForHeadphones }
@@ -37,16 +58,62 @@ final class MotionViewModel: ObservableObject {
         #if targetEnvironment(simulator)
         state = .unsupported; return
         #endif
-        // isDeviceMotionAvailable is false until compatible headphones are connected, so it must NOT gate
-        // starting updates: starting is what triggers the Motion permission prompt and connection callbacks.
+        // isDeviceMotionAvailable can be true with no headphones connected, so it says nothing about the
+        // connection. Starting updates is what triggers the permission prompt and connection callbacks.
         sampleCount = 0
-        detector.reset()
         state = .waitingForHeadphones
+        beginUpdates(reason: "start")
+        startWatchdog()
+    }
+
+    /// Restart the sensor stream if it should be running but isn't delivering.
+    func reconnectIfNeeded(reason: String) {
+        guard state == .waitingForHeadphones else { return }
+        beginUpdates(reason: reason)
+    }
+
+    private func startWatchdog() {
+        watchdog?.cancel()
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                self.checkStream()
+            }
+        }
+    }
+
+    private func checkStream() {
+        guard isRunning else { return }
+        let onHeadphones = service.isBluetoothOutput
+        if headphonesAreOutput != onHeadphones { headphonesAreOutput = onHeadphones }
+        if service.authorizationDenied { stop(); state = .denied; return }
+        let silence = Date().timeIntervalSince(lastActivity)
+        if state == .streaming, silence > stallTimeout {
+            state = .waitingForHeadphones
+            beginUpdates(reason: "stream stalled")
+        } else if state == .waitingForHeadphones, service.isAuthorized {
+            // While the permission prompt is up, leave the pending request alone.
+            if !startedAuthorized {
+                beginUpdates(reason: "permission granted")
+            } else if silence > retryInterval {
+                beginUpdates(reason: "no data yet")
+            }
+        }
+    }
+
+    private func beginUpdates(reason: String) {
+        service.stop()
+        detector.reset()
+        lastActivity = Date()
+        startedAuthorized = service.isAuthorized
+        log.notice("Starting updates (\(reason, privacy: .public)). \(self.diagnostics, privacy: .public)")
         service.start(
             onPose: { [weak self] pose in Task { @MainActor in self?.handle(pose) } },
             onConnection: { [weak self] connected in
                 Task { @MainActor in
                     guard let self else { return }
+                    self.log.notice("Headphones connected: \(connected)")
                     self.headphonesConnected = connected
                     if !connected, self.isRunning { self.state = .waitingForHeadphones }
                 }
@@ -54,6 +121,7 @@ final class MotionViewModel: ObservableObject {
             onError: { [weak self] error in
                 Task { @MainActor in
                     guard let self else { return }
+                    self.log.error("Motion error: \(error as NSError, privacy: .public)")
                     if (error as NSError).code == Int(CMErrorMotionActivityNotAuthorized.rawValue) {
                         self.stop(); self.state = .denied
                     } else {
@@ -68,6 +136,7 @@ final class MotionViewModel: ObservableObject {
     }
 
     func stop() {
+        watchdog?.cancel()
         service.stop()
         headphonesConnected = false
         state = .idle
@@ -83,7 +152,9 @@ final class MotionViewModel: ObservableObject {
 
     private func handle(_ raw: HeadPose) {
         guard isRunning else { return }
-        state = .streaming
+        if state != .streaming { log.notice("Streaming") ; state = .streaming }
+        lastActivity = Date()
+        errorMessage = nil
         headphonesConnected = true
         sampleCount += 1
         pose = raw

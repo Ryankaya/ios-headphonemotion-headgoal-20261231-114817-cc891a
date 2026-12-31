@@ -12,7 +12,9 @@ struct GameView: View {
             overlay
         }
         .onAppear { game.prepare() }
-        .onChange(of: scenePhase) { if $0 != .active { game.pause() } }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { motion.reconnectIfNeeded(reason: "app became active") } else { game.pause() }
+        }
     }
 
     // MARK: HUD
@@ -62,7 +64,8 @@ struct GameView: View {
             Text("\(n)").font(.system(size: 120, weight: .black, design: .rounded)).foregroundStyle(.white).shadow(radius: 8)
         case .playing: EmptyView()
         case .paused: panel(title: "Paused", subtitle: nil) {
-            Button("Resume") { game.resume() }.buttonStyle(.borderedProminent)
+            StatusBanner(state: motion.state, headphonesAreOutput: motion.headphonesAreOutput)
+            Button("Resume") { game.resume() }.buttonStyle(.borderedProminent).disabled(!game.canStart)
             Button("Quit") { game.quitToMenu() }.buttonStyle(.bordered)
         }
         case .over: panel(title: "Full time", subtitle: "You scored \(game.snapshot.score)") {
@@ -74,7 +77,7 @@ struct GameView: View {
 
     private var menu: some View {
         panel(title: "Head Goal", subtitle: "Crosses fly in. Turn your head to aim at the goal, then nod as the ball reaches the ring to head it in. Beat the keeper; three misses and it's over.") {
-            StatusBanner(state: motion.state)
+            StatusBanner(state: motion.state, headphonesAreOutput: motion.headphonesAreOutput)
             if motion.state == .streaming {
                 Label("AirPods connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.footnote)
             }
@@ -84,6 +87,9 @@ struct GameView: View {
                 Button("Retry connection") { motion.stop(); game.prepare() }.font(.footnote)
             }
             Toggle("Invert aiming", isOn: $game.invertAim).font(.footnote)
+            if let error = motion.errorMessage {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
             Text(motion.diagnostics).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }

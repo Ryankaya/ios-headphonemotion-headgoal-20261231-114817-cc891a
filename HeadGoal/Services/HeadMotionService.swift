@@ -5,9 +5,11 @@ import Foundation
 /// Abstraction over headphone motion so view models stay testable.
 protocol HeadMotionProviding: AnyObject {
     var authorizationDenied: Bool { get }
+    var isAuthorized: Bool { get }
     var isAvailable: Bool { get }
     var authorizationDescription: String { get }
     var audioOutputName: String { get }
+    var isBluetoothOutput: Bool { get }
     func start(onPose: @escaping @Sendable (HeadPose) -> Void,
                onConnection: @escaping @Sendable (Bool) -> Void,
                onError: @escaping @Sendable (Error) -> Void)
@@ -15,7 +17,8 @@ protocol HeadMotionProviding: AnyObject {
 }
 
 final class HeadMotionService: NSObject, HeadMotionProviding, CMHeadphoneMotionManagerDelegate {
-    private let manager = CMHeadphoneMotionManager()
+    private var manager = CMHeadphoneMotionManager()
+    private var audioSessionActive = false
     private var onConnection: (@Sendable (Bool) -> Void)?
 
     var authorizationDenied: Bool {
@@ -23,7 +26,14 @@ final class HeadMotionService: NSObject, HeadMotionProviding, CMHeadphoneMotionM
         return s == .denied || s == .restricted
     }
 
+    var isAuthorized: Bool { CMHeadphoneMotionManager.authorizationStatus() == .authorized }
+
     var isAvailable: Bool { manager.isDeviceMotionAvailable }
+
+    var isBluetoothOutput: Bool {
+        let types: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { types.contains($0.portType) }
+    }
 
     var audioOutputName: String {
         AVAudioSession.sharedInstance().currentRoute.outputs.map { "\($0.portName) (\($0.portType.rawValue))" }.joined(separator: ", ")
@@ -44,10 +54,16 @@ final class HeadMotionService: NSObject, HeadMotionProviding, CMHeadphoneMotionM
                onError: @escaping @Sendable (Error) -> Void) {
         self.onConnection = onConnection
         // Make the headphones the live audio route; mixWithOthers keeps other audio untouched.
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-        try? session.setActive(true)
+        // Activation blocks the main thread briefly, so reconnect attempts don't repeat it.
+        if !audioSessionActive {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            audioSessionActive = (try? session.setActive(true)) != nil
+        }
+        // A fresh manager per start: one started before permission was granted may never deliver.
+        manager = CMHeadphoneMotionManager()
         manager.delegate = self
+        manager.startConnectionStatusUpdates()
         manager.startDeviceMotionUpdates(to: .main) { motion, error in
             if let error { onError(error); return }
             guard let motion else { return }
@@ -58,6 +74,7 @@ final class HeadMotionService: NSObject, HeadMotionProviding, CMHeadphoneMotionM
 
     func stop() {
         manager.stopDeviceMotionUpdates()
+        manager.stopConnectionStatusUpdates()
         manager.delegate = nil
         onConnection = nil
     }
