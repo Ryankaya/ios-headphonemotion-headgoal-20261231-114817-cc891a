@@ -17,6 +17,8 @@ struct Round: Equatable {
     var hasBonus = false
     var curve = 0.0
     var weather: Weather = .clear
+    /// Blind Header: half-width of the only gap in the goal.
+    var gapHalfWidth: Double?
 
     static let practice = Round(name: "Practice", icon: "figure.soccer", lesson: "", goalsToWin: 2,
                                 crossDuration: 3.4, keeperSpeed: 0, keeperRange: 0, keeperReach: 0)
@@ -38,7 +40,7 @@ struct Round: Equatable {
               lesson: "The wind bends every cross. Ignore the ball's path and watch the rings.",
               goalsToWin: 5, crossDuration: 2.4, keeperSpeed: 1.1, keeperRange: 0.5, keeperReach: 0.24, curve: 1, weather: .rain),
         Round(name: "The Cat", icon: "hand.raised.fill",
-              lesson: "This keeper dives a long way. Go for the corners, or time it perfectly so they can't react.",
+              lesson: "This keeper dives a long way. Go for the corners, or nod harder for a power shot they can't reach.",
               goalsToWin: 5, crossDuration: 2.5, keeperSpeed: 0.9, keeperRange: 0.3, keeperReach: 0.48),
         Round(name: "Semi-Final", icon: "person.2.fill",
               lesson: "Two defenders on the move. Pick your gap late.",
@@ -49,6 +51,14 @@ struct Round: Equatable {
               goalsToWin: 6, crossDuration: 2.1, keeperSpeed: 1.3, keeperRange: 0.45, keeperReach: 0.38,
               defenders: [-0.45], defenderDrift: 0.25, hasBonus: true, curve: 1, weather: .rain)
     ]
+
+    /// Blind Header: a sound marks the gap, which narrows as you score.
+    static func blind(goals: Int) -> Round {
+        let d = min(Double(goals) / 15, 1)
+        return Round(name: "Blind Header", icon: "ear.fill", lesson: "", goalsToWin: nil,
+                     crossDuration: 3.8 - 1.0 * d, keeperSpeed: 0, keeperRange: 0, keeperReach: 2,
+                     gapHalfWidth: 0.40 - 0.14 * d)
+    }
 
     /// Survival gets steadily harder over the first 20 goals.
     static func survival(goals: Int) -> Round {

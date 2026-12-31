@@ -4,6 +4,7 @@ import Foundation
 enum GameScreen: Equatable {
     case home, cup, settings
     case briefing(Int)
+    case blindBriefing
     case tutorial
     case tutorialDone
     case countdown(Int)
@@ -33,7 +34,7 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var progress: PlayerProgress
     @Published private(set) var hint: String?
     @Published var invertAim: Bool { didSet { store.save(invertAim, key: Keys.invert) } }
-    @Published var soundOn: Bool { didSet { store.save(soundOn, key: Keys.sound); sound.isEnabled = soundOn } }
+    @Published var soundOn: Bool { didSet { store.save(soundOn, key: Keys.sound); updateSound() } }
 
     let scene = SceneState()
 
@@ -41,6 +42,7 @@ final class GameViewModel: ObservableObject {
         static let invert = "headgoal.invertAim"
         static let sound = "headgoal.sound"
         static let progress = "headgoal.progress"
+        static let power = "headgoal.power"
     }
     /// Head turn (radians) that reaches the post: about 20°.
     private let yawToPost = 0.35
@@ -56,6 +58,8 @@ final class GameViewModel: ObservableObject {
     private var screenBeforePause: GameScreen = .home
     private var lastPose: HeadPose?
     private var isSteady = false
+    private var power: PowerMeter
+    private var gapClock = 0.0
 
     init(motion: MotionViewModel, store: PersistenceStore = .shared) {
         self.motion = motion
@@ -63,10 +67,11 @@ final class GameViewModel: ObservableObject {
         invertAim = store.load(Keys.invert, default: false)
         soundOn = store.load(Keys.sound, default: true)
         progress = store.load(Keys.progress, default: PlayerProgress())
-        sound.isEnabled = soundOn
+        power = store.load(Keys.power, default: PowerMeter())
+        updateSound()
 
         motion.poseStream.sink { [weak self] in self?.received($0) }.store(in: &bag)
-        motion.nodStream.sink { [weak self] in self?.nodded(yaw: $0) }.store(in: &bag)
+        motion.nodStream.sink { [weak self] in self?.nodded($0) }.store(in: &bag)
         motion.$state.removeDuplicates().sink { [weak self] state in
             if state != .streaming { self?.pause() }
         }.store(in: &bag)
@@ -89,7 +94,7 @@ final class GameViewModel: ObservableObject {
 
     // MARK: Navigation
 
-    func showHome() { countdownTask?.cancel(); screen = .home }
+    func showHome() { countdownTask?.cancel(); sound.stopBall(); screen = .home }
     func showCup() { screen = .cup }
     func showSettings() { screen = .settings }
     func brief(_ index: Int) { round = Round.cup[index]; screen = .briefing(index) }
@@ -97,6 +102,8 @@ final class GameViewModel: ObservableObject {
     func play() {
         if progress.tutorialDone { showCup() } else { startTutorial() }
     }
+
+    func briefBlind() { screen = .blindBriefing }
 
     func startTutorial() {
         coach = TutorialCoach()
@@ -110,7 +117,12 @@ final class GameViewModel: ObservableObject {
 
     func start(_ mode: GameMode) {
         self.mode = mode
-        engine.start(mode)
+        updateSound()
+        // The first ever blind match opens with a ball that waits, explained out loud.
+        let guided = mode == .blind && progress.blindBest == nil
+        engine.start(mode, guided: guided)
+        gapClock = 0
+        if guided { sound.say("Close your eyes. Turn your head until the bell rings faster, then nod.") }
         round = engine.round
         scene.snapshot = engine.snapshot
         runCountdown()
@@ -125,6 +137,8 @@ final class GameViewModel: ObservableObject {
         default: return
         }
         countdownTask?.cancel()
+        sound.stop()
+        if mode == .blind { sound.say("Paused") }
         screen = .paused
     }
 
@@ -141,9 +155,18 @@ final class GameViewModel: ObservableObject {
 
     // MARK: Loop
 
+    /// Blind Header can't be played without sound, so it ignores the sound switch.
+    private func updateSound() { sound.isEnabled = soundOn || mode == .blind }
+
     private func runCountdown() {
         countdownTask?.cancel()
+        let wait = mode == .blind && progress.blindBest == nil ? 4.0 : 0
         countdownTask = Task { [weak self] in
+            if wait > 0 {   // let the spoken instructions finish
+                self?.screen = .countdown(3)
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                if Task.isCancelled { return }
+            }
             for n in stride(from: 3, through: 1, by: -1) {
                 self?.screen = .countdown(n)
                 self?.sound.play(.tick)
@@ -182,7 +205,29 @@ final class GameViewModel: ObservableObject {
         scene.snapshot = engine.snapshot
         let status = engine.status(aim: scene.aim)
         if scene.aimStatus != status { scene.aimStatus = status }
+        updateSpatialSound(dt)
     }
+
+    /// Places sounds in the stadium, not in the player's head: turning towards one brings it to the front.
+    private func updateSpatialSound(_ dt: Double) {
+        let s = engine.snapshot
+        guard s.phase == .crossing else { sound.stopBall(); return }
+        let facing = headTurnRight
+        let p = s.crossProgress
+        sound.moveBall(azimuth: s.side * (1 - p) * .pi / 2 - facing, distance: 1 + 3 * max(0, 1 - p), progress: p)
+
+        guard let halfWidth = engine.round.gapHalfWidth, let gap = s.bonus else { return }
+        gapClock -= dt
+        guard gapClock <= 0 else { return }
+        let isFacing = abs(scene.aim - gap) < halfWidth * 0.75
+        // The goal is only 40 degrees wide. Exaggerating the angle makes left and right easy to hear.
+        let angle = (gap * yawToPost - facing) * 3
+        sound.ringGap(azimuth: min(max(angle, -.pi / 2), .pi / 2), isFacing: isFacing)
+        gapClock = isFacing ? 0.21 : 0.42
+    }
+
+    /// How far the head is turned to the right, in radians.
+    private var headTurnRight: Double { -motion.relativePose.yaw * (invertAim ? -1 : 1) }
 
     private func handle(_ event: GameEvent) {
         switch event {
@@ -196,13 +241,23 @@ final class GameViewModel: ObservableObject {
                 sound.play(.groan)
                 FeedbackService.shared.warning()
             }
+            if mode == .blind { announce(result) }
         case .finished(let won): finish(won: won)
         }
     }
 
+    private func announce(_ r: ShotResult) {
+        if r.kind == .goal { sound.say("Goal! \(r.points)"); return }
+        let lives = engine.snapshot.lives
+        let why = r.kind == .missed ? "Too late. Nod on the third beep." : "\(r.title.capitalized). \(r.advice)."
+        sound.say("\(why) \(lives == 1 ? "1 life" : "\(lives) lives") left.")
+    }
+
     private func finish(won: Bool) {
         let s = engine.snapshot
+        sound.stopBall()
         sound.play(.whistle)
+        store.save(power, key: Keys.power)
         switch mode {
         case .practice:
             progress.tutorialDone = true
@@ -215,6 +270,12 @@ final class GameViewModel: ObservableObject {
             if isBest { progress.stars[index] = stars }
             screen = .result(MatchResult(mode: mode, won: won, score: s.score, goals: s.goals, stars: stars,
                                          bestStreak: s.bestStreak, isNewBest: isBest))
+        case .blind:
+            let isBest = s.score > (progress.blindBest ?? 0)
+            progress.blindBest = max(s.score, progress.blindBest ?? 0)
+            screen = .result(MatchResult(mode: mode, won: false, score: s.score, goals: s.goals, stars: 0,
+                                         bestStreak: s.bestStreak, isNewBest: isBest))
+            sound.say("Full time. You scored \(s.score)\(isBest ? ", a new best" : ""). You can open your eyes.")
         case .survival:
             let isBest = s.score > progress.survivalBest
             if isBest { progress.survivalBest = s.score }
@@ -233,28 +294,31 @@ final class GameViewModel: ObservableObject {
         lastPose = pose
     }
 
-    private func nodded(yaw: Double) {
+    private func nodded(_ nod: HeaderDetector.Nod) {
         scene.nod = 1
         switch screen {
-        case .tutorial where coach.step == .practice: head(yaw)
+        case .tutorial where coach.step == .practice: head(nod)
         case .tutorial:
             guard coach.step == .nod else { return }
             sound.play(.header)
             FeedbackService.shared.header()
+            power.learn(nod.speed)
             if let done = coach.nodded() { completed(done) }
-        case .playing: head(yaw)
+        case .playing: head(nod)
         default: break
         }
     }
 
-    private func head(_ yaw: Double) {
+    private func head(_ nod: HeaderDetector.Nod) {
+        let isPower = mode != .practice && power.isPower(nod.speed)
         // Use where the player was looking just before the nod, which itself wobbles the head.
-        switch engine.header(aim: aim(fromYaw: yaw)) {
+        switch engine.header(aim: aim(fromYaw: nod.yaw), isPower: isPower) {
         case .struck:
             sound.play(.header)
             FeedbackService.shared.header()
             hint = nil
-        case .tooEarly: show(hint: "Too early. Wait for the rings to meet.")
+        case .tooEarly:
+            if mode == .blind { sound.say("Too early") } else { show(hint: "Too early. Wait for the rings to meet.") }
         case .noBall: break
         }
     }

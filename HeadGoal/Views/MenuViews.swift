@@ -35,8 +35,10 @@ struct HomeView: View {
                         Button { game.startTutorial() } label: { Label("Tutorial", systemImage: "questionmark.circle") }
                     }
                     .buttonStyle(SecondaryButtonStyle()).disabled(motion.state != .streaming)
-                    if game.progress.survivalBest > 0 {
-                        Text("Survival best: \(game.progress.survivalBest)").font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Theme.gold)
+                    Button { game.briefBlind() } label: { Label("Blind Header", systemImage: "ear.fill") }
+                        .buttonStyle(SecondaryButtonStyle()).disabled(motion.state != .streaming)
+                    if let bests {
+                        Text(bests).font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Theme.gold)
                     }
                 }
             }
@@ -46,6 +48,15 @@ struct HomeView: View {
         .foregroundStyle(.white)
         .frame(maxWidth: 460)
         .padding(.horizontal, 20).padding(.bottom, 8)
+    }
+}
+
+extension HomeView {
+    private var bests: String? {
+        var parts: [String] = []
+        if game.progress.survivalBest > 0 { parts.append("Survival best \(game.progress.survivalBest.formatted())") }
+        if let b = game.progress.blindBest, b > 0 { parts.append("Blind best \(b.formatted())") }
+        return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
     }
 }
 
@@ -131,6 +142,7 @@ struct TutorialDoneView: View {
             VStack(alignment: .leading, spacing: 12) {
                 tip("arrow.left.and.right", "Turn to aim. Green means open, red means covered or wide.")
                 tip("circle.circle", "Nod when the rings meet. Perfect timing beats the keeper's dive.")
+                tip("bolt.fill", "Nod harder for a power shot. It's faster, but it flies wider.")
                 tip("flame.fill", "Goals in a row multiply your score.")
                 tip("heart.fill", "A save, a block, a wide shot or a miss costs a life.")
             }
@@ -177,7 +189,7 @@ struct ResultView: View {
             Text(title).font(Theme.display(34)).foregroundStyle(result.won ? Theme.lime : .white).multilineTextAlignment(.center)
             if case .cup = result.mode, result.won { StarRow(count: result.stars, size: 38) }
             Text("\(result.score)").font(Theme.display(54)).monospacedDigit()
-            if result.isNewBest, result.mode == .survival {
+            if result.isNewBest, result.mode == .survival || result.mode == .blind {
                 Label("New best", systemImage: "trophy.fill").font(.system(.headline, design: .rounded)).foregroundStyle(Theme.gold)
             }
             Text("\(result.goals) \(result.goals == 1 ? "goal" : "goals")  ·  best streak \(result.bestStreak)")

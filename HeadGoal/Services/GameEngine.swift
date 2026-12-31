@@ -13,16 +13,22 @@ final class GameEngine {
     private var defenderPhase = 0.0
     private var beatIndex = 0
     private var finished = false
+    /// Guided ball: waits for the player and costs no life, until the first goal.
+    private var isGuided = false
 
     init(random: @escaping () -> Double = { Double.random(in: 0..<1) }) { self.random = random }
 
-    func start(_ mode: GameMode) {
+    private var goodWindow: Double { mode == .blind ? GameRules.blindGoodWindow : GameRules.goodWindow }
+
+    func start(_ mode: GameMode, guided: Bool = false) {
         self.mode = mode
         switch mode {
         case .practice: round = .practice
         case .cup(let i): round = Round.cup[i]
         case .survival: round = .survival(goals: 0)
+        case .blind: round = .blind(goals: 0)
         }
+        isGuided = guided || mode == .practice
         snapshot = GameSnapshot()
         snapshot.goalsToWin = round.goalsToWin
         snapshot.defenders = round.defenders
@@ -43,7 +49,7 @@ final class GameEngine {
             patrol(dt)
             return advanceCross(dt)
         case .shot:
-            snapshot.shotProgress = min(snapshot.shotProgress + dt / (snapshot.grade == .perfect ? 0.42 : 0.6), 1)
+            snapshot.shotProgress = min(snapshot.shotProgress + dt / (snapshot.isPower ? 0.32 : snapshot.grade == .perfect ? 0.42 : 0.6), 1)
             if snapshot.shotProgress >= 1 { return [.resolved(resolve(shotKind()))] }
         case .feedback:
             snapshot.feedbackTime += dt
@@ -54,16 +60,18 @@ final class GameEngine {
         return []
     }
 
-    func header(aim: Double) -> HeaderResult {
+    func header(aim: Double, isPower: Bool = false) -> HeaderResult {
         guard snapshot.phase == .crossing else { return .noBall }
         let error = crossTime - GameRules.sensorLatency - round.crossDuration
-        if !snapshot.isHeld, error < -GameRules.goodWindow { return .tooEarly }
+        if !snapshot.isHeld, error < -goodWindow { return .tooEarly }
         let grade: TimingGrade = snapshot.isHeld || abs(error) <= GameRules.perfectWindow ? .perfect : .good
         snapshot.isHeld = false
         snapshot.grade = grade
-        snapshot.target = min(max(aim, -GameRules.maxAim), GameRules.maxAim)
+        snapshot.isPower = isPower
+        let spread = isPower ? GameRules.powerSpread : 1
+        snapshot.target = min(max(aim * spread, -GameRules.maxAim), GameRules.maxAim)
         snapshot.shotProgress = 0
-        let reach = diveReach(grade)
+        let reach = diveReach(grade, isPower)
         snapshot.dive = min(max(snapshot.target - snapshot.keeper, -reach), reach)
         snapshot.phase = .shot
         return .struck(grade)
@@ -72,7 +80,7 @@ final class GameEngine {
     /// Would a normally timed header at `aim` go in right now?
     func status(aim: Double) -> AimStatus {
         if abs(aim) > GameRules.postEdge { return .wide }
-        return isSaved(aim, .good) || isBlocked(aim, .good) ? .covered : .open
+        return isSaved(aim, .good, false) || isBlocked(aim, .good) ? .covered : .open
     }
 
     // MARK: Movement
@@ -86,8 +94,8 @@ final class GameEngine {
     }
 
     private func launch() {
-        if mode == .survival {
-            round = .survival(goals: snapshot.goals)
+        if mode == .survival || mode == .blind {
+            round = mode == .blind ? .blind(goals: snapshot.goals) : .survival(goals: snapshot.goals)
             snapshot.defenders = round.defenders
         }
         crossTime = 0
@@ -101,6 +109,7 @@ final class GameEngine {
         snapshot.result = nil
         let spots = [-0.78, -0.4, 0.4, 0.78]
         snapshot.bonus = round.hasBonus ? spots[min(Int(random() * 4), 3)] : nil
+        if round.gapHalfWidth != nil { snapshot.bonus = random() * 1.5 - 0.75 }
     }
 
     private func advanceCross(_ dt: Double) -> [GameEvent] {
@@ -111,14 +120,14 @@ final class GameEngine {
             beatIndex += 1
             events.append(.beat(isContact: beatIndex == GameRules.beats.count))
         }
-        // The very first practice ball stops in the ring until the player nods.
-        if mode == .practice, snapshot.goals == 0, crossTime >= round.crossDuration {
+        // A guided ball stops at the player until they nod.
+        if isGuided, snapshot.goals == 0, crossTime >= round.crossDuration {
             crossTime = round.crossDuration
             snapshot.isHeld = true
         }
         snapshot.crossProgress = crossTime / round.crossDuration
         snapshot.timeToContact = round.crossDuration - crossTime
-        if -snapshot.timeToContact > GameRules.goodWindow + GameRules.sensorLatency {
+        if -snapshot.timeToContact > goodWindow + GameRules.sensorLatency {
             events.append(.resolved(resolve(.missed)))
         }
         return events
@@ -126,10 +135,13 @@ final class GameEngine {
 
     // MARK: Outcome
 
-    private func diveReach(_ grade: TimingGrade) -> Double { round.keeperReach * (grade == .perfect ? 0.35 : 1) }
+    private func diveReach(_ grade: TimingGrade, _ isPower: Bool) -> Double {
+        round.keeperReach * (grade == .perfect ? 0.35 : 1) * (isPower ? 0.55 : 1)
+    }
 
-    private func isSaved(_ u: Double, _ grade: TimingGrade) -> Bool {
-        abs(u - snapshot.keeper) < GameRules.keeperHalfWidth + diveReach(grade)
+    private func isSaved(_ u: Double, _ grade: TimingGrade, _ isPower: Bool) -> Bool {
+        if let gap = round.gapHalfWidth { return abs(u - (snapshot.bonus ?? 0)) > gap }
+        return abs(u - snapshot.keeper) < GameRules.keeperHalfWidth + diveReach(grade, isPower)
     }
 
     private func isBlocked(_ u: Double, _ grade: TimingGrade) -> Bool {
@@ -140,7 +152,7 @@ final class GameEngine {
         let u = snapshot.target
         if abs(u) > GameRules.postEdge { return .wide }
         if isBlocked(u, snapshot.grade) { return .blocked }
-        return isSaved(u, snapshot.grade) ? .saved : .goal
+        return isSaved(u, snapshot.grade, snapshot.isPower) ? .saved : .goal
     }
 
     private func resolve(_ kind: ShotResult.Kind) -> ShotResult {
@@ -149,7 +161,8 @@ final class GameEngine {
             var points = 100
             if snapshot.grade == .perfect { points += 50; result.tags.append("Perfect +50") }
             if abs(snapshot.target) > GameRules.cornerEdge { points += 50; result.tags.append("Corner +50") }
-            if let b = snapshot.bonus, abs(b - snapshot.target) < GameRules.bonusHalfWidth {
+            if snapshot.isPower { points += 50; result.tags.append("Power +50") }
+            if round.hasBonus, let b = snapshot.bonus, abs(b - snapshot.target) < GameRules.bonusHalfWidth {
                 points += 100; result.tags.append("Gold star +100")
             }
             snapshot.goals += 1
@@ -160,7 +173,10 @@ final class GameEngine {
             snapshot.score += result.points
         } else {
             snapshot.streak = 0
-            if mode != .practice { snapshot.lives -= 1 }
+            if !(mode == .practice || (isGuided && snapshot.goals == 0)) { snapshot.lives -= 1 }
+            if mode == .blind, kind == .saved || kind == .wide, let gap = snapshot.bonus {
+                result.note = "The gap was further \(gap < snapshot.target ? "left" : "right")"
+            }
         }
         snapshot.result = result
         snapshot.feedbackTime = 0

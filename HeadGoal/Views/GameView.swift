@@ -9,6 +9,7 @@ struct GameView: View {
             StadiumBackground(weather: game.round.weather).equatable().ignoresSafeArea()
             ActionView(scene: game.scene, weather: game.round.weather, showsAim: showsAim, showsOpponents: showsOpponents).ignoresSafeArea()
             if isInMatch {
+                if game.mode == .blind { BlindCover(scene: game.scene) }
                 ShotFeedback(scene: game.scene).ignoresSafeArea()
                 if game.screen != .tutorial { HUDView(scene: game.scene) }
             }
@@ -50,12 +51,13 @@ struct GameView: View {
         case .cup: CupView()
         case .settings: dimmed { SettingsView() }
         case .briefing(let i): dimmed { BriefingView(index: i) }
+        case .blindBriefing: dimmed { BlindBriefingView() }
         case .tutorial: TutorialOverlay(scene: game.scene)
         case .tutorialDone: dimmed { TutorialDoneView() }
         case .countdown(let n):
             VStack(spacing: 6) {
                 Text("\(n)").font(Theme.display(130))
-                Text("Face the screen").font(.system(.title3, design: .rounded).weight(.bold))
+                Text(game.mode == .blind ? "Face forward, eyes closed" : "Face the screen").font(.system(.title3, design: .rounded).weight(.bold))
             }
             .foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 10)
         case .playing: EmptyView()

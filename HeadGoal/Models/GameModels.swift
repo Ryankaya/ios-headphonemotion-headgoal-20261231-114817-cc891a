@@ -4,6 +4,8 @@ import Foundation
 enum GameRules {
     static let perfectWindow = 0.13        // seconds either side of contact
     static let goodWindow = 0.34
+    static let blindGoodWindow = 0.45      // no rings to watch, so more forgiving
+    static let powerSpread = 1.12          // power shots fly wider than aimed
     static let sensorLatency = 0.10        // Bluetooth + recognition delay, credited back to the player
     static let keeperHalfWidth = 0.16
     static let defenderHalfWidth = 0.13
@@ -23,6 +25,8 @@ struct ShotResult: Equatable {
     let kind: Kind
     var points = 0
     var tags: [String] = []
+    /// Replaces the standard advice when the rules know something more specific.
+    var note: String?
 
     var title: String {
         switch kind {
@@ -36,6 +40,7 @@ struct ShotResult: Equatable {
 
     /// What to do differently next time.
     var advice: String {
+        if let note { return note }
         switch kind {
         case .goal: return tags.joined(separator: "  ·  ")
         case .saved: return "Aim further away from the keeper"
@@ -71,6 +76,7 @@ struct GameSnapshot: Equatable {
     var target = 0.0
     var shotProgress = 0.0
     var grade: TimingGrade = .good
+    var isPower = false
     var result: ShotResult?
     var feedbackTime = 0.0
     var score = 0
@@ -87,6 +93,7 @@ enum GameMode: Equatable {
     case practice
     case cup(Int)
     case survival
+    case blind
 }
 
 struct MatchResult: Equatable {
@@ -103,6 +110,8 @@ struct PlayerProgress: Codable, Equatable {
     var tutorialDone = false
     var stars: [Int: Int] = [:]
     var survivalBest = 0
+    /// Optional so progress saved by earlier versions still loads.
+    var blindBest: Int?
 
     func isUnlocked(_ index: Int) -> Bool { index == 0 || (stars[index - 1] ?? 0) > 0 }
     var nextRound: Int { Round.cup.indices.first { (stars[$0] ?? 0) == 0 } ?? Round.cup.count - 1 }

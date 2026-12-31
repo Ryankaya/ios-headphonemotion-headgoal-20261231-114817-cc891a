@@ -17,8 +17,8 @@ final class MotionViewModel: ObservableObject {
     @Published private(set) var headphonesAreOutput = false
 
     let poseStream = PassthroughSubject<HeadPose, Never>()
-    /// Sends the calibrated yaw from just before each nod.
-    let nodStream = PassthroughSubject<Double, Never>()
+    /// Nods, with yaw relative to the calibrated centre.
+    let nodStream = PassthroughSubject<HeaderDetector.Nod, Never>()
 
     private let service: HeadMotionProviding
     private var detector = HeaderDetector()
@@ -167,6 +167,9 @@ final class MotionViewModel: ObservableObject {
         sampleCount += 1
         pose = raw
         poseStream.send(raw)
-        if let yaw = detector.ingest(raw) { nodStream.send(HeadPose.wrap(yaw - reference.yaw)) }
+        if var nod = detector.ingest(raw) {
+            nod.yaw = HeadPose.wrap(nod.yaw - reference.yaw)
+            nodStream.send(nod)
+        }
     }
 }

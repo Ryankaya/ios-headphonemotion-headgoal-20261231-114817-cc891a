@@ -120,13 +120,14 @@ struct ActionView: View {
         guard let (p, r, spin) = ballState(g, s) else { return }
         if s.phase == .shot {   // comet trail
             let hot = s.grade == .perfect
-            for i in 1...7 {
+            let trail: Color = s.isPower ? Theme.coral : hot ? Theme.gold : .white
+            for i in 1...(s.isPower ? 11 : 7) {
                 var past = s
                 past.shotProgress = max(0, s.shotProgress - Double(i) * 0.05)
                 guard let (q, qr, _) = ballState(g, past) else { continue }
                 let tr = qr * (1 - Double(i) * 0.09)
                 ctx.fill(Path(ellipseIn: CGRect(x: q.x - tr, y: q.y - tr, width: tr * 2, height: tr * 2)),
-                         with: .color((hot ? Theme.gold : .white).opacity(0.42 - Double(i) * 0.055)))
+                         with: .color(trail.opacity(s.isPower ? 0.6 - Double(i) * 0.05 : 0.42 - Double(i) * 0.055)))
             }
         }
         var b = ctx
