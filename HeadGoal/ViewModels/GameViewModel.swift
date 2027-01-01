@@ -38,13 +38,7 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var progress: PlayerProgress
     @Published private(set) var timing = TimingSetup()
     @Published private(set) var hint: String?
-    @Published var invertAim: Bool {
-        didSet {
-            guard invertAim != oldValue else { return }
-            store.save(invertAim, key: Keys.invert)
-            if let data = try? JSONEncoder().encode(invertAim) { cloud?.set(data, Keys.invert) }
-        }
-    }
+    @Published var invertAim: Bool { didSet { store.save(invertAim, key: Keys.invert) } }
     @Published var soundOn: Bool { didSet { store.save(soundOn, key: Keys.sound); updateSound() } }
 
     let scene = SceneState()
@@ -368,9 +362,7 @@ final class GameViewModel: ObservableObject {
     /// Brings this device and iCloud to the same, best, progress.
     private func mergeCloud() {
         guard let cloud else { return }
-        func read<T: Decodable>(_ key: String) -> T? { cloud.data(key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
-        if let flipped: Bool = read(Keys.invert), flipped != invertAim { invertAim = flipped }
-        let theirs: PlayerProgress? = read(Keys.progress)
+        let theirs = cloud.data(Keys.progress).flatMap { try? JSONDecoder().decode(PlayerProgress.self, from: $0) }
         let best = theirs.map(progress.merged) ?? progress
         if best != progress {
             progress = best

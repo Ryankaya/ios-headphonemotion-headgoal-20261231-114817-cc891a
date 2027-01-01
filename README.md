@@ -31,7 +31,7 @@ The iPhone finds the TV with Bonjour and sends small JSON messages over TCP (`Li
 The iPhone remembers the TV and reconnects with one tap.
 
 ## Progress on all your devices
-Stars, best scores and the left/right setting sync through iCloud key-value storage between devices on the same Apple Account. Devices merge to the best of both, so nothing is lost if you play offline. TV timing stays on each TV.
+Stars and best scores sync through iCloud key-value storage between devices on the same Apple Account. Devices merge to the best of both, so nothing is lost if you play offline. Aim direction and TV timing stay on each device, because they can differ.
 
 ## Architecture (MVVM)
 - `Models/`: rounds, rules, results and saved progress
