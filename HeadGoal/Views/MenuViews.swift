@@ -110,20 +110,11 @@ struct SettingsView: View {
         VStack(spacing: 16) {
             Text("Settings").font(Theme.title(30))
             #if os(tvOS)
-            Group {
-                Button("Sound: \(game.soundOn ? "On" : "Off")") { game.soundOn.toggle() }
-                Button("Flip left and right: \(game.invertAim ? "On" : "Off")") { game.invertAim.toggle() }
-            }
-            .buttonStyle(SecondaryButtonStyle())
-            Text("Flip if your aim moves the wrong way.").font(.footnote).foregroundStyle(.white.opacity(0.7))
+            Button("Sound: \(game.soundOn ? "On" : "Off")") { game.soundOn.toggle() }.buttonStyle(SecondaryButtonStyle())
             Button("Match your TV's timing") { game.startTiming() }.buttonStyle(SecondaryButtonStyle())
                 .disabled(motion.state != .streaming)
             #else
             Toggle("Sound", isOn: $game.soundOn)
-            Toggle(isOn: $game.invertAim) {
-                Text("Flip left and right")
-                Text("Use this if your aim moves the wrong way.").font(.footnote).foregroundStyle(.white.opacity(0.7))
-            }
             #endif
             Button("Done") { game.showHome() }.buttonStyle(PrimaryButtonStyle())
         }

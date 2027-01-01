@@ -179,7 +179,7 @@ struct TVTutorialPanel: View {
 struct TVTimingPanel: View {
     @EnvironmentObject var game: GameViewModel
     var body: some View {
-        TVCoachPanel(icon: "metronome.fill", progress: game.timing.progress, title: "Match your TV's timing",
+        TVCoachPanel(icon: "metronome.fill", progress: game.timingProgress, title: "Match your TV's timing",
                      detail: "TVs show the picture a little late. Nod each time the two rings meet, and Head Goal will adjust to you.",
                      footnote: "For the best result, turn on your TV's Game Mode.  ·  Press Back to stop")
     }

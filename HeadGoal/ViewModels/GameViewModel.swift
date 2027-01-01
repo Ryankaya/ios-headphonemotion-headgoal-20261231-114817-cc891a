@@ -38,15 +38,13 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var round: Round = .practice
     @Published private(set) var coach = TutorialCoach()
     @Published private(set) var progress: PlayerProgress
-    @Published private(set) var timing = TimingSetup()
+    @Published private(set) var timingProgress = 0.0
     @Published private(set) var hint: String?
-    @Published var invertAim: Bool { didSet { store.save(invertAim, key: Keys.invert) } }
     @Published var soundOn: Bool { didSet { store.save(soundOn, key: Keys.sound); updateSound() } }
 
     let scene = SceneState()
 
     private enum Keys {
-        static let invert = "headgoal.invertAim"
         static let sound = "headgoal.sound"
         static let progress = "headgoal.progress"
         static let power = "headgoal.power"
@@ -63,6 +61,8 @@ final class GameViewModel: ObservableObject {
     /// Set when the picture and sensors are apart, so the delay has to be measured.
     private let measuresTiming: Bool
     private var latency: Double?
+    /// Not @Published: it changes every frame, and redrawing everything would delay the nods being measured.
+    private var timing = TimingSetup()
     private let driver = DisplayLinkDriver()
     private var bag = Set<AnyCancellable>()
     private var countdownTask: Task<Void, Never>?
@@ -83,7 +83,6 @@ final class GameViewModel: ObservableObject {
         self.measuresTiming = measuresTiming
         self.store = store
         self.cloud = cloud
-        invertAim = store.load(Keys.invert, default: false)
         soundOn = store.load(Keys.sound, default: true)
         progress = store.load(Keys.progress, default: PlayerProgress())
         power = store.load(Keys.power, default: PowerMeter())
@@ -168,6 +167,7 @@ final class GameViewModel: ObservableObject {
     /// Measures the delay, then returns to where the player was.
     func startTiming(then next: GameScreen = .settings, match: GameMode? = nil) {
         timing = TimingSetup()
+        timingProgress = 0
         screenAfterTiming = next
         modeAfterTiming = match
         motion.calibrate()
@@ -259,8 +259,12 @@ final class GameViewModel: ObservableObject {
         case .tutorial:
             if coach.step == .practice {
                 advanceEngine(dt)
-            } else if let done = coach.update(yaw: motion.relativePose.yaw, isSteady: isSteady, dt: dt) {
-                completed(done)
+            } else {
+                // Publish real changes only. Redrawing every frame for nothing makes nods arrive late.
+                var updated = coach
+                let done = updated.update(yaw: motion.relativePose.yaw, isSteady: isSteady, dt: dt)
+                if updated != coach { coach = updated }
+                if let done { completed(done) }
             }
         case .timing:
             for isContact in timing.tick(dt) { sound.play(isContact ? .contact : .tick) }
@@ -299,7 +303,7 @@ final class GameViewModel: ObservableObject {
     }
 
     /// How far the head is turned to the right, in radians.
-    private var headTurnRight: Double { -motion.relativePose.yaw * (invertAim ? -1 : 1) }
+    private var headTurnRight: Double { -motion.relativePose.yaw }
 
     private func handle(_ event: GameEvent) {
         switch event {
@@ -396,7 +400,9 @@ final class GameViewModel: ObservableObject {
         case .timing:
             sound.play(.header)
             FeedbackService.shared.play(.header)
-            if let measured = timing.nodded(lateness: nod.lateness) { finishTiming(measured) }
+            let measured = timing.nodded(lateness: nod.lateness)
+            timingProgress = timing.progress
+            if let measured { finishTiming(measured) }
         case .playing: head(nod)
         default: break
         }
@@ -421,8 +427,6 @@ final class GameViewModel: ObservableObject {
         sound.play(.contact)
         switch step {
         case .centre: motion.calibrate()
-        // Core Motion yaw should grow to the left; if it didn't, flip the aim for this device.
-        case .right: invertAim = coach.leftSign < 0
         // The next step is the first one that needs timing.
         case .nod where measuresTiming && latency == nil: startTiming(then: .tutorial)
         default: break
@@ -445,7 +449,7 @@ final class GameViewModel: ObservableObject {
     }
 
     private func aim(fromYaw yaw: Double) -> Double {
-        let raw = -yaw / yawToPost * (invertAim ? -1 : 1)
+        let raw = -yaw / yawToPost   // Core Motion yaw grows to the left
         return min(max(raw, -GameRules.maxAim), GameRules.maxAim)
     }
 

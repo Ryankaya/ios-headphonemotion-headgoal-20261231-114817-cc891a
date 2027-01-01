@@ -8,7 +8,7 @@ A football header game you play with your head. AirPods motion sensors (`CMHeadp
 - **Nod harder** for a power shot. It is faster and harder to save, but flies wider. The game compares each nod with your own usual one.
 - A save, block, wide shot or missed ball costs one of three lives. Goals in a row multiply the score up to ×4.
 
-The interactive tutorial teaches each movement and waits until you have done it. It also detects whether left and right are reversed on your device.
+The interactive tutorial teaches each movement and waits until you have done it.
 
 ## Modes
 - **The Cup**: eight rounds, each adding one rule (patrolling keeper, gold stars, defenders, wind, a long-diving keeper). Lives kept become stars.
@@ -33,7 +33,7 @@ The iPhone remembers the TV and reconnects with one tap.
 The shirt shows your name when your AirPods are named after you, as in "Ryan's AirPods Pro".
 
 ## Progress on all your devices
-Stars and best scores sync through iCloud key-value storage between devices on the same Apple Account. Devices merge to the best of both, so nothing is lost if you play offline. Aim direction and TV timing stay on each device, because they can differ.
+Stars and best scores sync through iCloud key-value storage between devices on the same Apple Account. Devices merge to the best of both, so nothing is lost if you play offline. TV timing stays on each TV.
 
 ## Architecture (MVVM)
 - `Models/`: rounds, rules, results and saved progress

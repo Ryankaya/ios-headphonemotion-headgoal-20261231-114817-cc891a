@@ -6,8 +6,6 @@ struct TutorialCoach: Equatable {
 
     private(set) var step: Step = .centre
     private(set) var progress = 0.0
-    /// Sign of the sensor's yaw when the player turned left. Tells us if aiming must be flipped.
-    private(set) var leftSign = 1.0
     private let turn = 0.28       // rad (~16°)
 
     /// Returns the step that was just completed, if any.
@@ -15,9 +13,9 @@ struct TutorialCoach: Equatable {
         switch step {
         case .centre: progress = isSteady ? progress + dt / 1.5 : max(0, progress - dt)
         case .left:
-            if abs(yaw) > turn { leftSign = yaw < 0 ? -1 : 1; progress += dt / 0.4 } else { progress = 0 }
+            progress = yaw > turn ? progress + dt / 0.4 : 0     // yaw grows to the left
         case .right:
-            progress = yaw * leftSign < -turn ? progress + dt / 0.4 : 0
+            progress = yaw < -turn ? progress + dt / 0.4 : 0
         case .nod, .practice: return nil
         }
         return progress >= 1 ? advance() : nil
