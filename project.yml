@@ -67,3 +67,21 @@ targets:
         NSBonjourServices:
           - _headgoal._tcp
         UILaunchScreen: {}
+# Shared schemes, so both apps always appear in Xcode's run menu.
+schemes:
+  HeadGoal:
+    build:
+      targets:
+        HeadGoal: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  HeadGoalTV:
+    build:
+      targets:
+        HeadGoalTV: all
+    run:
+      config: Debug
+    archive:
+      config: Release
