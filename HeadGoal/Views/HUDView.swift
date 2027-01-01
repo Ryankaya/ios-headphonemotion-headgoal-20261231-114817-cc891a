@@ -9,7 +9,7 @@ struct HUDView: View {
         VStack(spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(s.score)").font(Theme.display(36)).monospacedDigit().contentTransition(.numericText())
+                    Text("\(s.score)").font(Theme.title(36)).monospacedDigit().contentTransition(.numericText())
                         .accessibilityLabel("Score \(s.score)")
                     if s.multiplier > 1 {
                         Label("×\(s.multiplier) streak", systemImage: "flame.fill")
@@ -31,12 +31,21 @@ struct HUDView: View {
             if let goal = s.goalsToWin {
                 HStack(spacing: 5) {
                     ForEach(0..<goal, id: \.self) { i in
-                        Capsule().fill(i < s.goals ? Theme.lime : .white.opacity(0.22)).frame(height: 6)
+                        Capsule().fill(i < s.goals ? Theme.lime : .white.opacity(0.22)).frame(height: 6 * Theme.scale)
                     }
                 }
+                #if os(tvOS)
+                .frame(width: 320).frame(maxWidth: .infinity, alignment: .trailing)
+                #endif
                 .accessibilityHidden(true)
             }
             Spacer()
+            #if os(tvOS)
+            if game.screen == .playing {
+                Text("Play/Pause button to pause").font(.caption).foregroundStyle(.white.opacity(0.7))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            #else
             if game.screen == .playing {
                 HStack {
                     Button { game.recentre() } label: { Label("Re-centre", systemImage: "scope").padding(.horizontal, 14).frame(height: 44) }
@@ -48,6 +57,7 @@ struct HUDView: View {
                 .background(alignment: .leading) { Capsule().fill(.black.opacity(0.4)).frame(width: 136) }
                 .background(alignment: .trailing) { Circle().fill(.black.opacity(0.4)) }
             }
+            #endif
         }
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.4), radius: 3)
@@ -70,11 +80,11 @@ struct ShotFeedback: View {
             Group {
                 if let r = scene.snapshot.result {
                     VStack(spacing: 4) {
-                        Text(r.title).font(Theme.display(52)).foregroundStyle(r.kind == .goal ? Theme.lime : Theme.coral)
-                        if r.points > 0, game.mode != .practice { Text("+\(r.points)").font(Theme.display(26)) }
+                        Text(r.title).font(Theme.title(52)).foregroundStyle(r.kind == .goal ? Theme.lime : Theme.coral)
+                        if r.points > 0, game.mode != .practice { Text("+\(r.points)").font(Theme.title(26)) }
                         if !r.advice.isEmpty { Text(r.advice).font(.system(.headline, design: .rounded)).multilineTextAlignment(.center) }
                     }
-                    .padding(.horizontal, 22).padding(.vertical, 12)
+                    .padding(.horizontal, 22 * Theme.scale).padding(.vertical, 12 * Theme.scale)
                     .background(Theme.ink.opacity(0.78), in: RoundedRectangle(cornerRadius: 22))
                     .transition(.scale(scale: 0.7).combined(with: .opacity))
                 } else if let hint = game.hint {

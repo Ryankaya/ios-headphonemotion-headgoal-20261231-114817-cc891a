@@ -7,6 +7,10 @@ enum GameScreen: Equatable {
     case blindBriefing
     case tutorial
     case tutorialDone
+    /// Apple TV only: measuring how late nods register.
+    case timing
+    /// iPhone only: being the controller for an Apple TV.
+    case tv
     case countdown(Int)
     case playing
     case paused
@@ -32,6 +36,7 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var round: Round = .practice
     @Published private(set) var coach = TutorialCoach()
     @Published private(set) var progress: PlayerProgress
+    @Published private(set) var timing = TimingSetup()
     @Published private(set) var hint: String?
     @Published var invertAim: Bool { didSet { store.save(invertAim, key: Keys.invert) } }
     @Published var soundOn: Bool { didSet { store.save(soundOn, key: Keys.sound); updateSound() } }
@@ -43,6 +48,7 @@ final class GameViewModel: ObservableObject {
         static let sound = "headgoal.sound"
         static let progress = "headgoal.progress"
         static let power = "headgoal.power"
+        static let latency = "headgoal.latency"
     }
     /// Head turn (radians) that reaches the post: about 20°.
     private let yawToPost = 0.35
@@ -50,24 +56,32 @@ final class GameViewModel: ObservableObject {
     private let motion: MotionViewModel
     private let store: PersistenceStore
     private let engine = GameEngine()
-    private let sound = SoundService()
+    private let sound: GameSound
+    /// Set when the picture and sensors are apart, so the delay has to be measured.
+    private let measuresTiming: Bool
+    private var latency: Double?
     private let driver = DisplayLinkDriver()
     private var bag = Set<AnyCancellable>()
     private var countdownTask: Task<Void, Never>?
     private var hintTask: Task<Void, Never>?
     private var screenBeforePause: GameScreen = .home
+    private var screenAfterTiming: GameScreen = .settings
     private var lastPose: HeadPose?
     private var isSteady = false
     private var power: PowerMeter
     private var gapClock = 0.0
 
-    init(motion: MotionViewModel, store: PersistenceStore = .shared) {
+    init(motion: MotionViewModel, sound: GameSound, measuresTiming: Bool = false, store: PersistenceStore = .shared) {
         self.motion = motion
+        self.sound = sound
+        self.measuresTiming = measuresTiming
         self.store = store
         invertAim = store.load(Keys.invert, default: false)
         soundOn = store.load(Keys.sound, default: true)
         progress = store.load(Keys.progress, default: PlayerProgress())
         power = store.load(Keys.power, default: PowerMeter())
+        latency = store.load(Keys.latency, default: nil)
+        if measuresTiming, let latency { engine.latency = latency }
         updateSound()
 
         motion.poseStream.sink { [weak self] in self?.received($0) }.store(in: &bag)
@@ -76,6 +90,31 @@ final class GameViewModel: ObservableObject {
             if state != .streaming { self?.pause() }
         }.store(in: &bag)
         driver.onFrame = { [weak self] in self?.frame($0) }
+    }
+
+    // MARK: What to show
+
+    var isInMatch: Bool {
+        switch screen {
+        case .playing, .countdown, .tutorial, .timing: return true
+        default: return false
+        }
+    }
+
+    var showsAim: Bool {
+        switch screen {
+        case .playing, .countdown: return true
+        case .tutorial: return coach.step != .centre
+        default: return false
+        }
+    }
+
+    var showsOpponents: Bool {
+        switch screen {
+        case .tutorial: return coach.step == .practice
+        case .timing: return false
+        default: return true
+        }
     }
 
     // MARK: Lifecycle
@@ -97,6 +136,7 @@ final class GameViewModel: ObservableObject {
     func showHome() { countdownTask?.cancel(); sound.stopBall(); screen = .home }
     func showCup() { screen = .cup }
     func showSettings() { screen = .settings }
+    func showTV() { screen = .tv }
     func brief(_ index: Int) { round = Round.cup[index]; screen = .briefing(index) }
 
     func play() {
@@ -114,6 +154,16 @@ final class GameViewModel: ObservableObject {
         motion.calibrate()
         screen = .tutorial
     }
+
+    /// Measures the delay, then returns to where the player was.
+    func startTiming(then next: GameScreen = .settings) {
+        timing = TimingSetup()
+        screenAfterTiming = next
+        round = .practice
+        screen = .timing
+    }
+
+    func cancelTiming() { screen = screenAfterTiming == .settings ? .settings : .home }
 
     func start(_ mode: GameMode) {
         self.mode = mode
@@ -133,6 +183,7 @@ final class GameViewModel: ObservableObject {
     func pause() {
         switch screen {
         case .tutorial: screenBeforePause = .tutorial
+        case .timing: screenBeforePause = .timing
         case .playing, .countdown: screenBeforePause = .playing
         default: return
         }
@@ -144,12 +195,16 @@ final class GameViewModel: ObservableObject {
 
     func resume() {
         guard screen == .paused, motion.state == .streaming else { return }
-        if screenBeforePause == .tutorial { screen = .tutorial } else { runCountdown() }
+        switch screenBeforePause {
+        case .tutorial: screen = .tutorial
+        case .timing: startTiming(then: screenAfterTiming)
+        default: runCountdown()
+        }
     }
 
     func recentre() {
         motion.calibrate()
-        FeedbackService.shared.tap()
+        FeedbackService.shared.play(.tap)
         show(hint: "Centred. Keep facing the screen.")
     }
 
@@ -193,6 +248,9 @@ final class GameViewModel: ObservableObject {
             } else if let done = coach.update(yaw: motion.relativePose.yaw, isSteady: isSteady, dt: dt) {
                 completed(done)
             }
+        case .timing:
+            for isContact in timing.tick(dt) { sound.play(isContact ? .contact : .tick) }
+            scene.snapshot = timing.snapshot
         case .playing:
             if scene.snapshot.phase == .idle { motion.absorbDrift(dt) }
             advanceEngine(dt)
@@ -236,10 +294,10 @@ final class GameViewModel: ObservableObject {
         case .resolved(let result):
             if result.kind == .goal {
                 sound.play(.cheer)
-                FeedbackService.shared.success()
+                FeedbackService.shared.play(.success)
             } else {
                 sound.play(.groan)
-                FeedbackService.shared.warning()
+                FeedbackService.shared.play(.warning)
             }
             if mode == .blind { announce(result) }
         case .finished(let won): finish(won: won)
@@ -301,9 +359,13 @@ final class GameViewModel: ObservableObject {
         case .tutorial:
             guard coach.step == .nod else { return }
             sound.play(.header)
-            FeedbackService.shared.header()
+            FeedbackService.shared.play(.header)
             power.learn(nod.speed)
             if let done = coach.nodded() { completed(done) }
+        case .timing:
+            sound.play(.header)
+            FeedbackService.shared.play(.header)
+            if let measured = timing.nodded(lateness: nod.lateness) { finishTiming(measured) }
         case .playing: head(nod)
         default: break
         }
@@ -312,10 +374,10 @@ final class GameViewModel: ObservableObject {
     private func head(_ nod: HeaderDetector.Nod) {
         let isPower = mode != .practice && power.isPower(nod.speed)
         // Use where the player was looking just before the nod, which itself wobbles the head.
-        switch engine.header(aim: aim(fromYaw: nod.yaw), isPower: isPower) {
+        switch engine.header(aim: aim(fromYaw: nod.yaw), isPower: isPower, lateness: nod.lateness) {
         case .struck:
             sound.play(.header)
-            FeedbackService.shared.header()
+            FeedbackService.shared.play(.header)
             hint = nil
         case .tooEarly:
             if mode == .blind { sound.say("Too early") } else { show(hint: "Too early. Wait for the rings to meet.") }
@@ -324,14 +386,27 @@ final class GameViewModel: ObservableObject {
     }
 
     private func completed(_ step: TutorialCoach.Step) {
-        FeedbackService.shared.success()
+        FeedbackService.shared.play(.success)
         sound.play(.contact)
         switch step {
         case .centre: motion.calibrate()
         // Core Motion yaw should grow to the left; if it didn't, flip the aim for this device.
         case .right: invertAim = coach.leftSign < 0
+        // The next step is the first one that needs timing.
+        case .nod where measuresTiming && latency == nil: startTiming(then: .tutorial)
         default: break
         }
+    }
+
+    private func finishTiming(_ measured: Double) {
+        latency = measured
+        engine.latency = measured
+        store.save(measured, key: Keys.latency)
+        FeedbackService.shared.play(.success)
+        sound.play(.contact)
+        scene.snapshot = engine.snapshot
+        screen = screenAfterTiming
+        show(hint: "Timing matched to your TV")
     }
 
     private func aim(fromYaw yaw: Double) -> Double {

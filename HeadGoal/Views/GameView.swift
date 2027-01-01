@@ -2,13 +2,14 @@ import SwiftUI
 
 struct GameView: View {
     @EnvironmentObject var game: GameViewModel
+    @EnvironmentObject var tv: TVRemoteViewModel
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
             StadiumBackground(weather: game.round.weather).equatable().ignoresSafeArea()
-            ActionView(scene: game.scene, weather: game.round.weather, showsAim: showsAim, showsOpponents: showsOpponents).ignoresSafeArea()
-            if isInMatch {
+            ActionView(scene: game.scene, weather: game.round.weather, showsAim: game.showsAim, showsOpponents: game.showsOpponents).ignoresSafeArea()
+            if game.isInMatch {
                 if game.mode == .blind { BlindCover(scene: game.scene) }
                 ShotFeedback(scene: game.scene).ignoresSafeArea()
                 if game.screen != .tutorial { HUDView(scene: game.scene) }
@@ -16,34 +17,20 @@ struct GameView: View {
             overlay
         }
         .preferredColorScheme(.dark)
-        .statusBarHidden(isInMatch)
-        .persistentSystemOverlays(isInMatch ? .hidden : .automatic)
+        .statusBarHidden(game.isInMatch)
+        .persistentSystemOverlays(game.isInMatch ? .hidden : .automatic)
         .onAppear { game.activate(); keepAwake() }
         .onChange(of: scenePhase) { phase in
             if phase == .active { game.activate() } else { game.deactivate() }
+            if game.screen == .tv {
+                if phase == .active { tv.open() } else if phase == .background { tv.suspend() }
+            }
         }
         .onChange(of: game.screen) { _ in keepAwake() }
     }
 
-    private var isInMatch: Bool {
-        switch game.screen {
-        case .playing, .countdown, .tutorial: return true
-        default: return false
-        }
-    }
-
-    private var showsAim: Bool {
-        switch game.screen {
-        case .playing, .countdown: return true
-        case .tutorial: return game.coach.step != .centre
-        default: return false
-        }
-    }
-
-    private var showsOpponents: Bool { game.screen != .tutorial || game.coach.step == .practice }
-
     /// Players use their head, not the screen, so auto-lock would interrupt a match.
-    private func keepAwake() { UIApplication.shared.isIdleTimerDisabled = isInMatch }
+    private func keepAwake() { UIApplication.shared.isIdleTimerDisabled = game.isInMatch || game.screen == .tv }
 
     @ViewBuilder private var overlay: some View {
         switch game.screen {
@@ -54,13 +41,9 @@ struct GameView: View {
         case .blindBriefing: dimmed { BlindBriefingView() }
         case .tutorial: TutorialOverlay(scene: game.scene)
         case .tutorialDone: dimmed { TutorialDoneView() }
-        case .countdown(let n):
-            VStack(spacing: 6) {
-                Text("\(n)").font(Theme.display(130))
-                Text(game.mode == .blind ? "Face forward, eyes closed" : "Face the screen").font(.system(.title3, design: .rounded).weight(.bold))
-            }
-            .foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 10)
-        case .playing: EmptyView()
+        case .countdown(let n): CountdownView(n: n)
+        case .tv: TVRemoteView()
+        case .playing, .timing: EmptyView()
         case .paused: dimmed { PausedView() }
         case .result(let r): dimmed { ResultView(result: r) }
         }

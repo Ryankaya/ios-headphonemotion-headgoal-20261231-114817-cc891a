@@ -2,9 +2,7 @@ import AVFoundation
 
 /// Synthesised effects, 3D positioned sounds for the ball and the gap, and spoken results.
 @MainActor
-final class SoundService {
-    enum Effect: CaseIterable { case tick, contact, header, cheer, groan, whistle, gap, gapFound }
-
+final class SoundService: GameSound {
     var isEnabled = true
     private let engine = AVAudioEngine()
     private let players = (0..<4).map { _ in AVAudioPlayerNode() }
@@ -14,7 +12,7 @@ final class SoundService {
     private let gapPlayer = AVAudioPlayerNode()
     private var ballLoop: AVAudioPCMBuffer?
     private let speaker = AVSpeechSynthesizer()
-    private var buffers: [Effect: AVAudioPCMBuffer] = [:]
+    private var buffers: [SoundEffect: AVAudioPCMBuffer] = [:]
 
     init() {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1) else { return }
@@ -30,10 +28,10 @@ final class SoundService {
             p.renderingAlgorithm = .HRTFHQ
         }
         ballLoop = Self.renderBallLoop(format)
-        for e in Effect.allCases { buffers[e] = Self.render(e, format) }
+        for e in SoundEffect.allCases { buffers[e] = Self.render(e, format) }
     }
 
-    func play(_ effect: Effect) {
+    func play(_ effect: SoundEffect) {
         guard isEnabled, let buffer = buffers[effect] else { return }
         guard startEngine() else { return }
         let player = players[next]
@@ -106,7 +104,7 @@ final class SoundService {
         return buffer
     }
 
-    private static func render(_ effect: Effect, _ format: AVAudioFormat) -> AVAudioPCMBuffer? {
+    private static func render(_ effect: SoundEffect, _ format: AVAudioFormat) -> AVAudioPCMBuffer? {
         let rate = format.sampleRate
         let length: Double
         switch effect {

@@ -8,6 +8,8 @@ struct HeaderDetector {
         var yaw: Double
         /// Fastest pitch speed while it began, rad/s.
         var speed: Double
+        /// Extra seconds the nod took to reach the game.
+        var lateness = 0.0
     }
 
     private struct Sample { let t, pitch, yaw: Double }
@@ -39,6 +41,6 @@ struct HeaderDetector {
         lastFire = pose.time
         armed = false
         let speed = zip(samples, samples.dropFirst()).map { abs($1.pitch - $0.pitch) / max($1.t - $0.t, 0.01) }.max() ?? 0
-        return Nod(yaw: start.yaw, speed: speed)
+        return Nod(yaw: start.yaw, speed: speed, lateness: pose.lateness)
     }
 }

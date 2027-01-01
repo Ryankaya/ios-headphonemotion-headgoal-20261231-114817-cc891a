@@ -1,6 +1,5 @@
 import AVFoundation
 import Combine
-import CoreMotion
 import Foundation
 import OSLog
 
@@ -33,7 +32,7 @@ final class MotionViewModel: ObservableObject {
     private let stallTimeout: TimeInterval = 2
     private let retryInterval: TimeInterval = 5
 
-    init(service: HeadMotionProviding = HeadMotionService()) {
+    init(service: HeadMotionProviding) {
         self.service = service
         routeObserver = NotificationCenter.default
             .publisher(for: AVAudioSession.routeChangeNotification)
@@ -122,7 +121,7 @@ final class MotionViewModel: ObservableObject {
                 Task { @MainActor in
                     guard let self else { return }
                     self.log.error("Motion error: \(error as NSError, privacy: .public)")
-                    if (error as NSError).code == Int(CMErrorMotionActivityNotAuthorized.rawValue) {
+                    if self.service.isPermissionError(error) {
                         self.stop(); self.state = .denied
                     } else {
                         self.errorMessage = error.localizedDescription

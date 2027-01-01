@@ -20,6 +20,12 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_headgoal._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Head Goal connects to your Apple TV so you can play on the big screen.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Head Goal reads your headphones' head-tracking sensors so you can aim and head the ball with your head.</string>
 	<key>UILaunchScreen</key>

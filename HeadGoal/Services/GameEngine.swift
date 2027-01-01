@@ -6,6 +6,9 @@ final class GameEngine {
     private(set) var mode: GameMode = .practice
     private(set) var round: Round = .practice
 
+    /// Typical delay between a nod and the game hearing about it, credited back to the player.
+    var latency = GameRules.sensorLatency
+
     private let random: () -> Double       // 0..<1
     private var crossTime = 0.0
     private var idleTime = 0.0
@@ -60,9 +63,9 @@ final class GameEngine {
         return []
     }
 
-    func header(aim: Double, isPower: Bool = false) -> HeaderResult {
+    func header(aim: Double, isPower: Bool = false, lateness: Double = 0) -> HeaderResult {
         guard snapshot.phase == .crossing else { return .noBall }
-        let error = crossTime - GameRules.sensorLatency - round.crossDuration
+        let error = crossTime - latency - lateness - round.crossDuration
         if !snapshot.isHeld, error < -goodWindow { return .tooEarly }
         let grade: TimingGrade = snapshot.isHeld || abs(error) <= GameRules.perfectWindow ? .perfect : .good
         snapshot.isHeld = false
@@ -127,7 +130,7 @@ final class GameEngine {
         }
         snapshot.crossProgress = crossTime / round.crossDuration
         snapshot.timeToContact = round.crossDuration - crossTime
-        if -snapshot.timeToContact > goodWindow + GameRules.sensorLatency {
+        if -snapshot.timeToContact > goodWindow + latency {
             events.append(.resolved(resolve(.missed)))
         }
         return events

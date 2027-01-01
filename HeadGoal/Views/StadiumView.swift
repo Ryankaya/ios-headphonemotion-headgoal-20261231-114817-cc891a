@@ -6,10 +6,12 @@ struct PitchGeometry {
     var w: Double { size.width }
     var h: Double { size.height }
     var unit: Double { min(w, h * 0.5) }
+    /// On a wide screen the goal comes closer, otherwise it would be lost in the middle of a TV.
+    var far: Double { unit * (w > h ? 1.55 : 1) }
     var midX: Double { w / 2 }
-    var goalHalf: Double { unit * 0.38 }
+    var goalHalf: Double { far * 0.38 }
     var goalBottom: Double { h * 0.42 }
-    var goalTop: Double { goalBottom - unit * 0.30 }
+    var goalTop: Double { goalBottom - far * 0.30 }
     var horizon: Double { goalBottom - unit * 0.07 }
     var contact: CGPoint { CGPoint(x: midX, y: h * 0.62) }
     var ringRadius: Double { unit * 0.085 }

@@ -43,7 +43,7 @@ struct ActionView: View {
         path.addLine(to: target)
         ctx.stroke(path, with: .linearGradient(Gradient(colors: [color.opacity(0.05), color.opacity(0.8)]), startPoint: g.contact, endPoint: target),
                    style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [3, 11]))
-        let r = g.unit * 0.055
+        let r = g.far * 0.055
         let circle = Path(ellipseIn: CGRect(x: target.x - r, y: target.y - r, width: r * 2, height: r * 2))
         ctx.fill(circle, with: .color(color.opacity(0.25)))
         ctx.stroke(circle, with: .color(color), lineWidth: 4)
@@ -83,7 +83,7 @@ struct ActionView: View {
     // MARK: Ball
 
     private func ballState(_ g: PitchGeometry, _ s: GameSnapshot) -> (point: CGPoint, radius: Double, spin: Double)? {
-        let near = g.unit * 0.062, far = g.unit * 0.026
+        let near = g.unit * 0.062, far = g.far * 0.026
         switch s.phase {
         case .idle: return nil
         case .crossing: return crossing(g, s, near)
@@ -163,12 +163,12 @@ struct ActionView: View {
         let amount = s.phase == .shot ? min(1, s.shotProgress * 1.15) : s.phase == .feedback ? 1 : 0
         let lean = max(-1, min(1, s.dive / 0.3)) * amount
         // The lean carries the upper body, so the feet travel less than the hands.
-        figure(ctx, at: CGPoint(x: g.x(s.keeper + s.dive * amount) - lean * g.unit * 0.09, y: g.goalBottom + 3 - abs(lean) * g.unit * 0.05),
-               height: g.unit * 0.23, lean: lean * 1.15, shirt: Theme.gold, shorts: Theme.ink, armsUp: true)
+        figure(ctx, at: CGPoint(x: g.x(s.keeper + s.dive * amount) - lean * g.far * 0.09, y: g.goalBottom + 3 - abs(lean) * g.far * 0.05),
+               height: g.far * 0.23, lean: lean * 1.15, shirt: Theme.gold, shorts: Theme.ink, armsUp: true)
     }
 
     private func drawDefender(_ ctx: GraphicsContext, _ g: PitchGeometry, _ u: Double) {
-        figure(ctx, at: CGPoint(x: g.x(u), y: g.goalBottom + g.unit * 0.055), height: g.unit * 0.25, lean: 0,
+        figure(ctx, at: CGPoint(x: g.x(u), y: g.goalBottom + g.unit * 0.055), height: g.far * 0.25, lean: 0,
                shirt: Theme.coral, shorts: .white, armsUp: false)
     }
 
@@ -233,7 +233,7 @@ struct ActionView: View {
     // MARK: Effects
 
     private func drawStar(_ ctx: GraphicsContext, _ g: PitchGeometry, _ u: Double) {
-        ctx.draw(Text(Image(systemName: "star.fill")).font(.system(size: g.unit * 0.11)).foregroundColor(Theme.gold), at: CGPoint(x: g.x(u), y: g.y(0.5)))
+        ctx.draw(Text(Image(systemName: "star.fill")).font(.system(size: g.far * 0.11)).foregroundColor(Theme.gold), at: CGPoint(x: g.x(u), y: g.y(0.5)))
     }
 
     private func drawRain(_ ctx: GraphicsContext, _ g: PitchGeometry, _ s: GameSnapshot) {

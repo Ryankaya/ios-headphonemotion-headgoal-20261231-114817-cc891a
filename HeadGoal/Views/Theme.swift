@@ -7,39 +7,63 @@ enum Theme {
     static let ink = Color(red: 0.04, green: 0.07, blue: 0.15)
     static let card = Color(red: 0.08, green: 0.12, blue: 0.23)
 
+    /// A TV is seen from across the room, so fixed sizes grow there. Text styles already do.
+    #if os(tvOS)
+    static let scale: CGFloat = 1.9
+    #else
+    static let scale: CGFloat = 1
+    #endif
+
+    static func title(_ size: CGFloat) -> Font { display(size * scale) }
     static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .black, design: .rounded) }
 }
 
 struct PrimaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(.title3, design: .rounded).weight(.heavy))
-            .foregroundStyle(Theme.ink)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(isEnabled ? Theme.lime : Color.gray, in: RoundedRectangle(cornerRadius: 18))
-            .opacity(isEnabled ? 1 : 0.5)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-    }
+    func makeBody(configuration: Configuration) -> some View { MenuButton(configuration: configuration, isPrimary: true) }
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { MenuButton(configuration: configuration, isPrimary: false) }
+}
+
+private struct MenuButton: View {
+    let configuration: ButtonStyleConfiguration
+    let isPrimary: Bool
     @Environment(\.isEnabled) private var isEnabled
-    func makeBody(configuration: Configuration) -> some View {
+    /// Only ever true on Apple TV, where it shows what the remote will press.
+    @Environment(\.isFocused) private var isFocused
+
+    var body: some View {
         configuration.label
-            .font(.system(.body, design: .rounded).weight(.bold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(.white.opacity(configuration.isPressed ? 0.22 : 0.13), in: RoundedRectangle(cornerRadius: 16))
-            .opacity(isEnabled ? 1 : 0.45)
+            .font(isPrimary ? .system(.title3, design: .rounded).weight(.heavy) : .system(.body, design: .rounded).weight(.bold))
+            .foregroundStyle(isPrimary || isHighlighted ? Theme.ink : .white)
+            .frame(maxWidth: .infinity, minHeight: (isPrimary ? 56 : 50) * min(Theme.scale, 1.5))
+            .background(background, in: RoundedRectangle(cornerRadius: (isPrimary ? 18 : 16) * Theme.scale))
+            .overlay(RoundedRectangle(cornerRadius: 18 * Theme.scale).stroke(.white, lineWidth: isPrimary && isHighlighted ? 6 : 0))
+            .opacity(isEnabled ? 1 : isPrimary ? 0.5 : 0.45)
+            .scaleEffect(configuration.isPressed ? 0.97 : isHighlighted ? 1.04 : 1)
+            .animation(.easeOut(duration: 0.15), value: isHighlighted)
+    }
+
+    private var isHighlighted: Bool {
+        #if os(tvOS)
+        return isFocused
+        #else
+        return false
+        #endif
+    }
+
+    private var background: Color {
+        if isPrimary { return isEnabled ? Theme.lime : .gray }
+        return isHighlighted ? .white : .white.opacity(configuration.isPressed ? 0.22 : 0.13)
     }
 }
 
 struct CardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(22)
-            .frame(maxWidth: 400)
+            .padding(22 * Theme.scale)
+            .frame(maxWidth: 400 * Theme.scale)
             .background(Theme.card.opacity(0.96), in: RoundedRectangle(cornerRadius: 28))
             .overlay(RoundedRectangle(cornerRadius: 28).stroke(.white.opacity(0.12)))
             .foregroundStyle(.white)
@@ -50,6 +74,31 @@ struct CardModifier: ViewModifier {
 extension View {
     func card() -> some View { modifier(CardModifier()) }
 }
+
+extension View {
+    /// Apple TV: puts the remote's focus here as soon as `isReady` is true. Does nothing on iPhone.
+    @ViewBuilder func focusedWhen(_ isReady: Bool) -> some View {
+        #if os(tvOS)
+        modifier(FocusWhenReady(isReady: isReady))
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(tvOS)
+private struct FocusWhenReady: ViewModifier {
+    let isReady: Bool
+    @FocusState private var isFocused: Bool
+    func body(content: Content) -> some View {
+        content.focused($isFocused).task(id: isReady) {
+            // A button can't take focus until it has been drawn enabled.
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            if isReady { isFocused = true }
+        }
+    }
+}
+#endif
 
 struct StarRow: View {
     let count: Int

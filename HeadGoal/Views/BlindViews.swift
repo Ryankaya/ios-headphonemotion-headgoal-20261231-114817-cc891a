@@ -6,8 +6,8 @@ struct BlindBriefingView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "ear.fill").font(.system(size: 40, weight: .bold)).foregroundStyle(Theme.lime)
-            Text("Blind Header").font(Theme.display(32))
+            Image(systemName: "ear.fill").font(.system(size: 40 * Theme.scale, weight: .bold)).foregroundStyle(Theme.lime)
+            Text("Blind Header").font(Theme.title(32))
             Text("Close your eyes and play by ear. Sit or stand still somewhere safe.")
                 .font(.system(.body, design: .rounded)).multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: 12) {
@@ -24,7 +24,7 @@ struct BlindBriefingView: View {
 
     private func step(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.headline).foregroundStyle(Theme.lime).frame(width: 28)
+            Image(systemName: icon).font(.headline).foregroundStyle(Theme.lime).frame(width: 28 * Theme.scale)
             Text(text).font(.system(.body, design: .rounded)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -41,8 +41,8 @@ struct BlindCover: View {
             Theme.ink.ignoresSafeArea()
             if game.screen == .playing, scene.snapshot.result == nil {
                 VStack(spacing: 14) {
-                    Image(systemName: "ear.fill").font(.system(size: 72, weight: .bold)).foregroundStyle(Theme.lime)
-                    Text("Close your eyes").font(Theme.display(30))
+                    Image(systemName: "ear.fill").font(.system(size: 72 * Theme.scale, weight: .bold)).foregroundStyle(Theme.lime)
+                    Text("Close your eyes").font(Theme.title(30))
                     Text("Turn until the bell rings faster.\nNod on the third beep.")
                         .font(.system(.body, design: .rounded)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
                 }

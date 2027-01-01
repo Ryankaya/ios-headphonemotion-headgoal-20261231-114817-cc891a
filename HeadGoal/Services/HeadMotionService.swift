@@ -2,21 +2,6 @@ import AVFoundation
 import CoreMotion
 import Foundation
 
-/// Abstraction over headphone motion so view models stay testable.
-protocol HeadMotionProviding: AnyObject {
-    var authorizationDenied: Bool { get }
-    var isAuthorized: Bool { get }
-    var isSupported: Bool { get }
-    var isAvailable: Bool { get }
-    var authorizationDescription: String { get }
-    var audioOutputName: String { get }
-    var isBluetoothOutput: Bool { get }
-    func start(onPose: @escaping @Sendable (HeadPose) -> Void,
-               onConnection: @escaping @Sendable (Bool) -> Void,
-               onError: @escaping @Sendable (Error) -> Void)
-    func stop()
-}
-
 final class HeadMotionService: NSObject, HeadMotionProviding, CMHeadphoneMotionManagerDelegate {
     private var manager = CMHeadphoneMotionManager()
     private var audioSessionActive = false
@@ -57,6 +42,10 @@ final class HeadMotionService: NSObject, HeadMotionProviding, CMHeadphoneMotionM
         case .authorized: return "allowed"
         @unknown default: return "unknown"
         }
+    }
+
+    func isPermissionError(_ error: Error) -> Bool {
+        (error as NSError).code == Int(CMErrorMotionActivityNotAuthorized.rawValue)
     }
 
     func start(onPose: @escaping @Sendable (HeadPose) -> Void,
