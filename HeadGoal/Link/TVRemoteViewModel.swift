@@ -12,8 +12,12 @@ final class TVRemoteViewModel: ObservableObject {
     @Published private(set) var tvNames: [String] = []
     @Published private(set) var activity: TVMessage.Activity = .menu
     @Published private(set) var problem: String?
+    /// The last TV that accepted this iPhone, so it only has to be chosen once.
+    @Published private(set) var rememberedTV: String? { didSet { store.save(rememberedTV, key: Self.rememberedKey) } }
+    private static let rememberedKey = "headgoal.tv"
 
     private let motion: MotionViewModel
+    private let store: PersistenceStore
     private let sound = SoundService()
     private var browser: NWBrowser?
     private var endpoints: [String: NWEndpoint] = [:]
@@ -23,8 +27,10 @@ final class TVRemoteViewModel: ObservableObject {
     private var heartbeat: Task<Void, Never>?
     private var bag = Set<AnyCancellable>()
 
-    init(motion: MotionViewModel) {
+    init(motion: MotionViewModel, store: PersistenceStore = .shared) {
         self.motion = motion
+        self.store = store
+        rememberedTV = store.load(Self.rememberedKey, default: nil)
         motion.poseStream.sink { [weak self] pose in
             self?.link?.send(PhoneMessage.pose(pose), canDrop: true)
         }.store(in: &bag)
@@ -35,6 +41,8 @@ final class TVRemoteViewModel: ObservableObject {
     func open() {
         guard browser == nil else { return }
         problem = nil
+        chosen = chosen ?? rememberedTV
+        phase = chosen.map { .connecting($0) } ?? .searching
         startBrowsing()
         heartbeat = Task { [weak self] in
             while !Task.isCancelled {
@@ -62,6 +70,8 @@ final class TVRemoteViewModel: ObservableObject {
     // MARK: Actions
 
     func connect(to name: String) {
+        link?.close()
+        link = nil
         chosen = name
         problem = nil
         connectIfPossible()
@@ -135,7 +145,9 @@ final class TVRemoteViewModel: ObservableObject {
 
     private func handle(_ message: TVMessage, from name: String) {
         switch message {
-        case .welcome: phase = .connected(name)
+        case .welcome:
+            phase = .connected(name)
+            rememberedTV = name
         case .refused(let why):
             chosen = nil
             problem = why == .busy ? "Another iPhone is already playing on \(name)."

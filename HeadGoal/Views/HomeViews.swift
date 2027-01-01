@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject var motion: MotionViewModel
     @EnvironmentObject var game: GameViewModel
+    @EnvironmentObject var tv: TVRemoteViewModel
 
     var body: some View {
         VStack(spacing: 14) {
@@ -41,7 +42,7 @@ struct HomeView: View {
                         Text(bests).font(.system(.footnote, design: .rounded).weight(.bold)).foregroundStyle(Theme.gold)
                     }
                 }
-                Button { game.showTV() } label: { Label("Play on Apple TV", systemImage: "appletv.fill") }
+                Button { game.showTV() } label: { Label("Play on \(tv.rememberedTV ?? "Apple TV")", systemImage: "appletv.fill").lineLimit(1) }
                     .buttonStyle(SecondaryButtonStyle())
             }
             .padding(16)

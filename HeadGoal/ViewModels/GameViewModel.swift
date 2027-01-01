@@ -38,7 +38,13 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var progress: PlayerProgress
     @Published private(set) var timing = TimingSetup()
     @Published private(set) var hint: String?
-    @Published var invertAim: Bool { didSet { store.save(invertAim, key: Keys.invert) } }
+    @Published var invertAim: Bool {
+        didSet {
+            guard invertAim != oldValue else { return }
+            store.save(invertAim, key: Keys.invert)
+            if let data = try? JSONEncoder().encode(invertAim) { cloud?.set(data, Keys.invert) }
+        }
+    }
     @Published var soundOn: Bool { didSet { store.save(soundOn, key: Keys.sound); updateSound() } }
 
     let scene = SceneState()
@@ -55,6 +61,7 @@ final class GameViewModel: ObservableObject {
 
     private let motion: MotionViewModel
     private let store: PersistenceStore
+    private let cloud: CloudStoring?
     private let engine = GameEngine()
     private let sound: GameSound
     /// Set when the picture and sensors are apart, so the delay has to be measured.
@@ -66,16 +73,20 @@ final class GameViewModel: ObservableObject {
     private var hintTask: Task<Void, Never>?
     private var screenBeforePause: GameScreen = .home
     private var screenAfterTiming: GameScreen = .settings
+    /// A match waiting for the delay to be measured.
+    private var modeAfterTiming: GameMode?
     private var lastPose: HeadPose?
     private var isSteady = false
     private var power: PowerMeter
     private var gapClock = 0.0
 
-    init(motion: MotionViewModel, sound: GameSound, measuresTiming: Bool = false, store: PersistenceStore = .shared) {
+    init(motion: MotionViewModel, sound: GameSound, measuresTiming: Bool = false, store: PersistenceStore = .shared,
+         cloud: CloudStoring? = nil) {
         self.motion = motion
         self.sound = sound
         self.measuresTiming = measuresTiming
         self.store = store
+        self.cloud = cloud
         invertAim = store.load(Keys.invert, default: false)
         soundOn = store.load(Keys.sound, default: true)
         progress = store.load(Keys.progress, default: PlayerProgress())
@@ -89,6 +100,8 @@ final class GameViewModel: ObservableObject {
         motion.$state.removeDuplicates().sink { [weak self] state in
             if state != .streaming { self?.pause() }
         }.store(in: &bag)
+        cloud?.onChange = { [weak self] in self?.mergeCloud() }
+        mergeCloud()
         driver.onFrame = { [weak self] in self?.frame($0) }
     }
 
@@ -156,9 +169,11 @@ final class GameViewModel: ObservableObject {
     }
 
     /// Measures the delay, then returns to where the player was.
-    func startTiming(then next: GameScreen = .settings) {
+    func startTiming(then next: GameScreen = .settings, match: GameMode? = nil) {
         timing = TimingSetup()
         screenAfterTiming = next
+        modeAfterTiming = match
+        motion.calibrate()
         round = .practice
         screen = .timing
     }
@@ -166,6 +181,8 @@ final class GameViewModel: ObservableObject {
     func cancelTiming() { screen = screenAfterTiming == .settings ? .settings : .home }
 
     func start(_ mode: GameMode) {
+        // Progress from the iPhone can skip the tutorial, which is where the delay is normally measured.
+        if measuresTiming, latency == nil { startTiming(then: .home, match: mode); return }
         self.mode = mode
         updateSound()
         // The first ever blind match opens with a ball that waits, explained out loud.
@@ -197,7 +214,7 @@ final class GameViewModel: ObservableObject {
         guard screen == .paused, motion.state == .streaming else { return }
         switch screenBeforePause {
         case .tutorial: screen = .tutorial
-        case .timing: startTiming(then: screenAfterTiming)
+        case .timing: startTiming(then: screenAfterTiming, match: modeAfterTiming)
         default: runCountdown()
         }
     }
@@ -215,10 +232,10 @@ final class GameViewModel: ObservableObject {
 
     private func runCountdown() {
         countdownTask?.cancel()
+        screen = .countdown(3)   // now, so no frame of the previous screen runs over the new match
         let wait = mode == .blind && progress.blindBest == nil ? 4.0 : 0
         countdownTask = Task { [weak self] in
             if wait > 0 {   // let the spoken instructions finish
-                self?.screen = .countdown(3)
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 if Task.isCancelled { return }
             }
@@ -319,7 +336,7 @@ final class GameViewModel: ObservableObject {
         switch mode {
         case .practice:
             progress.tutorialDone = true
-            store.save(progress, key: Keys.progress)
+            saveProgress()
             screen = .tutorialDone
             return
         case .cup(let index):
@@ -340,7 +357,26 @@ final class GameViewModel: ObservableObject {
             screen = .result(MatchResult(mode: mode, won: false, score: s.score, goals: s.goals, stars: 0,
                                          bestStreak: s.bestStreak, isNewBest: isBest))
         }
+        saveProgress()
+    }
+
+    private func saveProgress() {
         store.save(progress, key: Keys.progress)
+        mergeCloud()
+    }
+
+    /// Brings this device and iCloud to the same, best, progress.
+    private func mergeCloud() {
+        guard let cloud else { return }
+        func read<T: Decodable>(_ key: String) -> T? { cloud.data(key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+        if let flipped: Bool = read(Keys.invert), flipped != invertAim { invertAim = flipped }
+        let theirs: PlayerProgress? = read(Keys.progress)
+        let best = theirs.map(progress.merged) ?? progress
+        if best != progress {
+            progress = best
+            store.save(best, key: Keys.progress)
+        }
+        if best != theirs, best != PlayerProgress(), let data = try? JSONEncoder().encode(best) { cloud.set(data, Keys.progress) }
     }
 
     // MARK: Head input
@@ -405,8 +441,12 @@ final class GameViewModel: ObservableObject {
         FeedbackService.shared.play(.success)
         sound.play(.contact)
         scene.snapshot = engine.snapshot
-        screen = screenAfterTiming
-        show(hint: "Timing matched to your TV")
+        if let match = modeAfterTiming {
+            start(match)
+        } else {
+            screen = screenAfterTiming
+            show(hint: "Timing matched to your TV")
+        }
     }
 
     private func aim(fromYaw yaw: Double) -> Double {

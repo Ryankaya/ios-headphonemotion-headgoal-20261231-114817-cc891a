@@ -113,6 +113,16 @@ struct PlayerProgress: Codable, Equatable {
     /// Optional so progress saved by earlier versions still loads.
     var blindBest: Int?
 
+    /// The best of two devices' progress. Nothing is ever lost, whichever device played last.
+    func merged(with other: PlayerProgress) -> PlayerProgress {
+        var m = self
+        m.tutorialDone = tutorialDone || other.tutorialDone
+        m.stars = stars.merging(other.stars, uniquingKeysWith: max)
+        m.survivalBest = max(survivalBest, other.survivalBest)
+        m.blindBest = [blindBest, other.blindBest].compactMap { $0 }.max()
+        return m
+    }
+
     func isUnlocked(_ index: Int) -> Bool { index == 0 || (stars[index - 1] ?? 0) > 0 }
     var nextRound: Int { Round.cup.indices.first { (stars[$0] ?? 0) == 0 } ?? Round.cup.count - 1 }
     var totalStars: Int { stars.values.reduce(0, +) }

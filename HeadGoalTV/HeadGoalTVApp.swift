@@ -11,7 +11,7 @@ struct HeadGoalTVApp: App {
         let m = MotionViewModel(service: h.motion)
         _host = StateObject(wrappedValue: h)
         _motion = StateObject(wrappedValue: m)
-        _game = StateObject(wrappedValue: GameViewModel(motion: m, sound: TVSound(host: h), measuresTiming: true))
+        _game = StateObject(wrappedValue: GameViewModel(motion: m, sound: TVSound(host: h), measuresTiming: true, cloud: CloudStore()))
     }
 
     var body: some Scene {

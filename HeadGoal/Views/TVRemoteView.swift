@@ -20,7 +20,14 @@ struct TVRemoteView: View {
             case .connecting(let name):
                 Text("Connecting to \(name)").font(Theme.display(28)).multilineTextAlignment(.center)
                 ProgressView().tint(.white)
-                Text("Keep Head Goal open on your Apple TV.").foregroundStyle(.white.opacity(0.8))
+                Text("Make sure Head Goal is open on your Apple TV.").foregroundStyle(.white.opacity(0.8))
+                let others = tv.tvNames.filter { $0 != name }
+                if !others.isEmpty {
+                    Text("Or choose another TV").font(.subheadline.weight(.semibold)).padding(.top, 8)
+                    ForEach(others, id: \.self) { other in
+                        Button { tv.connect(to: other) } label: { Label(other, systemImage: "appletv") }.buttonStyle(SecondaryButtonStyle())
+                    }
+                }
             case .connected(let name): controls(name)
             }
             if let problem = tv.problem { Text(problem).font(.subheadline).foregroundStyle(.orange).multilineTextAlignment(.center) }

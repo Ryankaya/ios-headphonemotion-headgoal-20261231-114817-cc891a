@@ -32,7 +32,8 @@ targets:
           - UIInterfaceOrientationPortrait
     entitlements:
       path: HeadGoal/HeadGoal.entitlements
-      properties: {}
+      properties:
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
   HeadGoalTV:
     type: application
     platform: tvOS
@@ -67,6 +68,10 @@ targets:
         NSBonjourServices:
           - _headgoal._tcp
         UILaunchScreen: {}
+    entitlements:
+      path: HeadGoalTV/HeadGoalTV.entitlements
+      properties:
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
 # Shared schemes, so both apps always appear in Xcode's run menu.
 schemes:
   HeadGoal:

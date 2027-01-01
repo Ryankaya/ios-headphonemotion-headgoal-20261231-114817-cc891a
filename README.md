@@ -28,6 +28,11 @@ Crowd sounds come from the TV. The ball, bell, beeps and spoken results play in 
 
 The iPhone finds the TV with Bonjour and sends small JSON messages over TCP (`Link/`). Only head movement, AirPods status and the iPhone's name are sent, unencrypted, within the local network. The TV accepts one iPhone at a time.
 
+The iPhone remembers the TV and reconnects with one tap.
+
+## Progress on all your devices
+Stars, best scores and the left/right setting sync through iCloud key-value storage between devices on the same Apple Account. Devices merge to the best of both, so nothing is lost if you play offline. TV timing stays on each TV.
+
 ## Architecture (MVVM)
 - `Models/`: rounds, rules, results and saved progress
 - `Services/`: `GameEngine` (pure rules), `HeaderDetector` (recognises a nod as it starts), `TutorialCoach`, `HeadMotionService` (Core Motion behind a protocol), `SoundService` (synthesised effects, `AVAudioEnvironmentNode` 3D sound, spoken results), `PowerMeter`

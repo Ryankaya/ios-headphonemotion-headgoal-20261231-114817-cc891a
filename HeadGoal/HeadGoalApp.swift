@@ -9,7 +9,7 @@ struct HeadGoalApp: App {
     init() {
         let m = MotionViewModel(service: HeadMotionService())
         _motion = StateObject(wrappedValue: m)
-        _game = StateObject(wrappedValue: GameViewModel(motion: m, sound: SoundService()))
+        _game = StateObject(wrappedValue: GameViewModel(motion: m, sound: SoundService(), cloud: CloudStore()))
         _tv = StateObject(wrappedValue: TVRemoteViewModel(motion: m))
     }
 
