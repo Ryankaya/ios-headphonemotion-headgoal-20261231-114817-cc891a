@@ -118,6 +118,7 @@ final class PhoneLinkHost: ObservableObject {
             if phoneState != state { phoneState = state }
             motion.updated(state, headphonesAreOutput: headphonesAreOutput)
         case .pose(let pose): motion.received(pose)
+        case .player(let name): motion.playerName = JerseyName.clean(name)
         case .recentre: onRecentre?()
         case .togglePause: onTogglePause?()
         }

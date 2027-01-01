@@ -15,6 +15,8 @@ final class MotionViewModel: ObservableObject {
     /// False when the phone is playing through its speaker, e.g. because the AirPods moved to a Mac.
     @Published private(set) var headphonesAreOutput = false
 
+    @Published private(set) var playerName: String?
+
     let poseStream = PassthroughSubject<HeadPose, Never>()
     /// Nods, with yaw relative to the calibrated centre.
     let nodStream = PassthroughSubject<HeaderDetector.Nod, Never>()
@@ -40,6 +42,7 @@ final class MotionViewModel: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.headphonesAreOutput = self.service.isBluetoothOutput
+                self.updatePlayerName()
                 self.reconnectIfNeeded(reason: "audio route changed")
             }
     }
@@ -84,6 +87,7 @@ final class MotionViewModel: ObservableObject {
 
     private func checkStream() {
         guard isRunning else { return }
+        updatePlayerName()
         let onHeadphones = service.isBluetoothOutput
         if headphonesAreOutput != onHeadphones { headphonesAreOutput = onHeadphones }
         if service.authorizationDenied { stop(); state = .denied; return }
@@ -99,6 +103,12 @@ final class MotionViewModel: ObservableObject {
                 beginUpdates(reason: "no data yet")
             }
         }
+    }
+
+    private func updatePlayerName() {
+        // Keep the shirt as it is while the headphones are briefly away.
+        guard let name = service.playerName, name != playerName else { return }
+        playerName = name
     }
 
     private func beginUpdates(reason: String) {
@@ -159,6 +169,7 @@ final class MotionViewModel: ObservableObject {
         if state != .streaming {
             log.notice("Streaming")
             state = .streaming
+            updatePlayerName()
             headphonesConnected = true
             errorMessage = nil
         }

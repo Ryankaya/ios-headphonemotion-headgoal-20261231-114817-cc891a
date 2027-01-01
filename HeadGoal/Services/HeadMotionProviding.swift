@@ -9,6 +9,8 @@ protocol HeadMotionProviding: AnyObject {
     var authorizationDescription: String { get }
     var audioOutputName: String { get }
     var isBluetoothOutput: Bool { get }
+    /// Whose headphones they are, ready for the shirt.
+    var playerName: String? { get }
     func isPermissionError(_ error: Error) -> Bool
     func start(onPose: @escaping @Sendable (HeadPose) -> Void,
                onConnection: @escaping @Sendable (Bool) -> Void,

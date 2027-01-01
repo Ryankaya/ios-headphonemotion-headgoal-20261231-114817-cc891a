@@ -24,6 +24,8 @@ final class SceneState: ObservableObject {
     /// Smoothed aim in goal units.
     @Published var aim = 0.0
     @Published var aimStatus: AimStatus = .open
+    /// On the back of the shirt, above the number.
+    @Published var playerName: String?
     /// 1 at the moment of a nod, falling to 0. Animates the on-screen player.
     @Published var nod = 0.0
 }
@@ -91,6 +93,7 @@ final class GameViewModel: ObservableObject {
 
         motion.poseStream.sink { [weak self] in self?.received($0) }.store(in: &bag)
         motion.nodStream.sink { [weak self] in self?.nodded($0) }.store(in: &bag)
+        motion.$playerName.sink { [weak self] in self?.scene.playerName = $0 }.store(in: &bag)
         motion.$state.removeDuplicates().sink { [weak self] state in
             if state != .streaming { self?.pause() }
         }.store(in: &bag)

@@ -213,7 +213,12 @@ struct ActionView: View {
         body.closeSubpath()
         ctx.fill(body, with: .linearGradient(Gradient(colors: [Theme.lime, Color(red: 0.45, green: 0.75, blue: 0.15)]),
                                              startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: g.h)))
-        ctx.draw(Text("10").font(Theme.display(r * 1.5)).foregroundColor(Theme.ink), at: CGPoint(x: g.midX, y: top + r * 1.35))
+        let name = scene.playerName
+        ctx.draw(Text("10").font(Theme.display(r * 1.5)).foregroundColor(Theme.ink), at: CGPoint(x: g.midX, y: top + r * (name == nil ? 1.35 : 1.85)))
+        if let name {
+            let letters = Text(name).font(Theme.display(r * min(0.56, 4.2 / Double(max(name.count, 1))))).foregroundColor(Theme.ink)
+            ctx.draw(letters, at: CGPoint(x: g.midX, y: top + r * 0.92))
+        }
 
         var neck = Path(); neck.move(to: CGPoint(x: g.midX, y: top + r * 0.1)); neck.addLine(to: head)
         ctx.stroke(neck, with: .color(skin), style: StrokeStyle(lineWidth: r * 0.85, lineCap: .round))

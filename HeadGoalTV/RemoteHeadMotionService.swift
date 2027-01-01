@@ -9,6 +9,7 @@ final class RemoteHeadMotionService: HeadMotionProviding {
     private var bestOffset: Double?
 
     private(set) var isBluetoothOutput = false
+    var playerName: String?
     let authorizationDenied = false
     let isAuthorized = true
     let isSupported = true
@@ -48,6 +49,7 @@ final class RemoteHeadMotionService: HeadMotionProviding {
     func disconnected() {
         bestOffset = nil
         isBluetoothOutput = false
+        playerName = nil
         onConnection?(false)
     }
 }

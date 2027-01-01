@@ -26,9 +26,11 @@ The `HeadGoalTV` target is the same game for the big screen. tvOS has no Core Mo
 
 Crowd sounds come from the TV. The ball, bell, beeps and spoken results play in the AirPods. Before the first match the game measures how late nods register on your TV and corrects for it; repeat this in Settings if you change TV or picture mode.
 
-The iPhone finds the TV with Bonjour and sends small JSON messages over TCP (`Link/`). Only head movement, AirPods status and the iPhone's name are sent, unencrypted, within the local network. The TV accepts one iPhone at a time.
+The iPhone finds the TV with Bonjour and sends small JSON messages over TCP (`Link/`). Only head movement, AirPods status, the shirt name and the iPhone's name are sent, unencrypted, within the local network. The TV accepts one iPhone at a time.
 
 The iPhone remembers the TV and reconnects with one tap.
+
+The shirt shows your name when your AirPods are named after you, as in "Ryan's AirPods Pro".
 
 ## Progress on all your devices
 Stars and best scores sync through iCloud key-value storage between devices on the same Apple Account. Devices merge to the best of both, so nothing is lost if you play offline. Aim direction and TV timing stay on each device, because they can differ.

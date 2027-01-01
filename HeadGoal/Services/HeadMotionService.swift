@@ -25,9 +25,13 @@ final class HeadMotionService: NSObject, HeadMotionProviding, CMHeadphoneMotionM
 
     var isAvailable: Bool { manager.isDeviceMotionAvailable }
 
-    var isBluetoothOutput: Bool {
+    var isBluetoothOutput: Bool { bluetoothOutput != nil }
+
+    var playerName: String? { bluetoothOutput.flatMap { JerseyName.from(headphones: $0.portName) } }
+
+    private var bluetoothOutput: AVAudioSessionPortDescription? {
         let types: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
-        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { types.contains($0.portType) }
+        return AVAudioSession.sharedInstance().currentRoute.outputs.first { types.contains($0.portType) }
     }
 
     var audioOutputName: String {

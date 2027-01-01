@@ -14,6 +14,7 @@ enum PhoneMessage: Codable {
     /// Sent twice a second, so it also tells the TV that the iPhone is still there.
     case status(ConnectionState, headphonesAreOutput: Bool)
     case pose(HeadPose)
+    case player(name: String)
     case recentre
     case togglePause
 }

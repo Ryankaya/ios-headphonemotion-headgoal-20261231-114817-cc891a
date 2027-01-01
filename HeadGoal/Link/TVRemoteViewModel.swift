@@ -116,8 +116,9 @@ final class TVRemoteViewModel: ObservableObject {
 
     private func beat() {
         if browser == nil { startBrowsing() }
-        if let link { link.send(PhoneMessage.status(motion.state, headphonesAreOutput: motion.headphonesAreOutput)) }
-        else { connectIfPossible() }
+        guard let link else { connectIfPossible(); return }
+        link.send(PhoneMessage.status(motion.state, headphonesAreOutput: motion.headphonesAreOutput))
+        if let name = motion.playerName { link.send(PhoneMessage.player(name: name)) }
     }
 
     private func connectIfPossible() {

@@ -52,6 +52,8 @@
 		8478FD0F46A91A7406826B88 /* LinkConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35F3D803B3CF5743BA9D4CBB /* LinkConnection.swift */; };
 		8CDD08FB370DAC1CB605720F /* GameViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F737149E67E2CAD4B1DD96 /* GameViewModel.swift */; };
 		8CF4C9A8CDB56030E06A6096 /* MenuViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFAFFE959DEC977E4EF672A3 /* MenuViews.swift */; };
+		9233EFB07476FAA1991D558D /* JerseyName.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8336BB039ED4E502F7CBA902 /* JerseyName.swift */; };
+		945FAE6233BB560242029022 /* JerseyName.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8336BB039ED4E502F7CBA902 /* JerseyName.swift */; };
 		9625B0B359F4491E88394B1F /* TutorialOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9ABE8C95C6633AAF89071A /* TutorialOverlay.swift */; };
 		9946181E8101D50EEC912D46 /* DisplayLinkDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C45D92A77D16832EC907522A /* DisplayLinkDriver.swift */; };
 		9B8C26807507CAA9EE323F6D /* MotionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A935F7B7DC8CFDCEC3217EC6 /* MotionViewModel.swift */; };
@@ -106,6 +108,7 @@
 		726D283337E55E2EFA7A1E9F /* HeadGoalApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadGoalApp.swift; sourceTree = "<group>"; };
 		77ECBF7A72E3B68B0230B1F8 /* GameEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameEngine.swift; sourceTree = "<group>"; };
 		799EF003C62621FD4C7DE690 /* TVRemoteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVRemoteView.swift; sourceTree = "<group>"; };
+		8336BB039ED4E502F7CBA902 /* JerseyName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JerseyName.swift; sourceTree = "<group>"; };
 		87D40977FF4208D0F3745DE2 /* HeadMotionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadMotionService.swift; sourceTree = "<group>"; };
 		8B5A0D76671D88F2D7D782FD /* HeaderDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeaderDetector.swift; sourceTree = "<group>"; };
 		8F14894ABD6DBA338E5D1CE9 /* HeadGoal.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HeadGoal.entitlements; sourceTree = "<group>"; };
@@ -230,6 +233,7 @@
 			children = (
 				CD12AAE019FA1387E203AF51 /* GameModels.swift */,
 				F3DB6268382A6E96201E7A3F /* HeadPose.swift */,
+				8336BB039ED4E502F7CBA902 /* JerseyName.swift */,
 				A477551B1881A0F5B807613F /* Round.swift */,
 			);
 			path = Models;
@@ -372,6 +376,7 @@
 				46582371C303819C4CC40ADA /* HeadPose.swift in Sources */,
 				CF0E76D41CCDB7E602578FB0 /* HeaderDetector.swift in Sources */,
 				A8C9F508027CEC39387A42DC /* HomeViews.swift in Sources */,
+				9233EFB07476FAA1991D558D /* JerseyName.swift in Sources */,
 				8478FD0F46A91A7406826B88 /* LinkConnection.swift in Sources */,
 				3B3827A6BA34312F1443AA3A /* LinkMessages.swift in Sources */,
 				C34A6AA94AA4A1EB867C1339 /* MenuViews.swift in Sources */,
@@ -411,6 +416,7 @@
 				4CB6AE94B656916568E46F13 /* HeadMotionProviding.swift in Sources */,
 				81DA016009EF3B43FEF7B5DB /* HeadPose.swift in Sources */,
 				C61BA73B2DF872A931C3BF0F /* HeaderDetector.swift in Sources */,
+				945FAE6233BB560242029022 /* JerseyName.swift in Sources */,
 				42EE567DF4C4C98235719E7A /* LinkConnection.swift in Sources */,
 				7E84F83DCE46EABE117B891C /* LinkMessages.swift in Sources */,
 				8CF4C9A8CDB56030E06A6096 /* MenuViews.swift in Sources */,
